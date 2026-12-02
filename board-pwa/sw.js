@@ -5,7 +5,7 @@
 'use strict';
 const ROOT=new URL('./',self.location.href);
 const PREFIX='iec-board-pwa-shell:'+ROOT.pathname+':';
-const CACHE=PREFIX+'v65-entry-d20-fix53';
+const CACHE=PREFIX+'v66-entry-d20-fix54';
 const FILES=['./','./index.html','./styles.css','./config.js','./entry-startup-d20.js','./entry-native-p086.js','./entry-startup.js','./connection-diagnostics.js','./entry-session.js','./app.js','./push139.js','./settings-menu.js','./manifest.webmanifest'];
 const PUBLIC_URLS=FILES.map(path=>new URL(path,ROOT).href);
 self.addEventListener('install',event=>{
@@ -84,11 +84,13 @@ async function clearReadNotificationsB1_(){
  shown.filter(notification=>tags.includes(notification.tag)).forEach(notification=>notification.close());
 }
 self.addEventListener('message',event=>{
- if(!event.data||!['push-channel139','badge-stateB1'].includes(event.data.type)||!event.ports||!event.ports[0])return;
+ if(!event.data||!['push-channel139','badge-stateB1','push-diagnostics54'].includes(event.data.type)||!event.ports||!event.ports[0])return;
  const port=event.ports[0];
+ try{const u=new URL(event.source&&event.source.url||'');if(event.data.type==='push-channel139'&&u.origin===ROOT.origin&&[ROOT.pathname,ROOT.pathname+'index.html'].includes(u.pathname))pushContextRevision54++;}catch(e){}
  event.waitUntil(queuePushP015_(async()=>{
   try{
    const url=new URL(event.source&&event.source.url||'');if(url.origin!==ROOT.origin||![ROOT.pathname,ROOT.pathname+'index.html'].includes(url.pathname))throw new Error('origin');
+   if(event.data.type==='push-diagnostics54'){const state=await pushState139_();port.postMessage({ok:true,rows:state&&Array.isArray(state.previewLog54)?state.previewLog54.slice(-8).map(r=>({version:54,reason:PREVIEW_REASONS54.includes(r.reason)?r.reason:'UNAVAILABLE',at:Number.isFinite(r.at)?r.at:0})):[]});return;}
    if(event.data.type==='badge-stateB1'){
     const data=event.data;
     if(!validTotalsB1_(data)||!Number.isFinite(data.at)||data.at>Date.now()+60000||data.at<Date.now()-10*60*1000)throw new Error('counts');
@@ -127,6 +129,40 @@ function previewBody53_(data,duplicate,older){
  if(typeof p.title!=='string'||typeof p.body!=='string'||!p.title.trim()||!p.body.trim()||Array.from(p.title).length>30||Array.from(p.body).length>60||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(p.title+p.body))return '';
  return p.title+'：'+p.body;
 }
+// Revalidate only when a newer foreground count overtook an otherwise fresh push.
+// Never infer message unread state from an aggregate count.
+let pushContextRevision54=0;
+const PREVIEW_REASONS54=['SHOWN','REVALIDATED','NO_CLIENT','TIMEOUT','UNAVAILABLE','READ_OR_UNAVAILABLE','INPUT','BINDING','CHANGED','DUPLICATE','MISSING_PREVIEW','EXPIRED','INVALID','TEST','DISPLAY_FAILED'];
+function validPreview54_(p,room){return !!(p&&p.version===54&&p.room===room&&Number.isSafeInteger(p.seq)&&p.seq>0&&typeof p.title==='string'&&typeof p.body==='string'&&p.title.trim()&&p.body.trim()&&Array.from(p.title).length<=30&&Array.from(p.body).length<=60&&!/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(p.title+p.body));}
+async function resolvePreview54_(data,duplicate,older){
+ if(data.test)return {reason:'TEST'};if(duplicate)return {reason:'DUPLICATE'};
+ if(!Number.isFinite(data.at)||data.at>Date.now()+60000||data.at<Date.now()-300000)return {reason:'EXPIRED'};
+ const route=noticeRouteP015_(data.routeP015),p=data.preview54;
+ if(!p)return {reason:'MISSING_PREVIEW'};
+ if(route.view!=='talk'||!validPreview54_(p,route.room))return {reason:'INVALID'};
+ if(!older)return {reason:'SHOWN',body:p.title+'：'+p.body,route};
+ try{
+  const windows=await self.clients.matchAll({type:'window',includeUncontrolled:false});
+  const client=windows.find(c=>{const u=new URL(c.url);return u.origin===ROOT.origin&&[ROOT.pathname,ROOT.pathname+'index.html'].includes(u.pathname)&&c.visibilityState==='visible';});
+  if(!client)return {reason:'NO_CLIENT'};
+  const revision=pushContextRevision54;
+  const result=await new Promise(resolve=>{const ports=new MessageChannel();let finished=false;
+   const finish=v=>{if(finished)return;finished=true;clearTimeout(timer);ports.port1.close();resolve(v);};
+   const timer=setTimeout(()=>finish({reason:'TIMEOUT'}),12000);
+   ports.port1.onmessage=e=>finish(e.data);
+   try{client.postMessage({type:'push-preview-request54',input:{channel:data.channel,room:p.room,seq:p.seq,at:data.at}},[ports.port2]);}catch(e){finish({reason:'UNAVAILABLE'});}
+  });
+  if(revision!==pushContextRevision54)return {reason:'CHANGED'};
+  if(result&&result.version===54&&result.channel===data.channel&&Number.isFinite(result.at)&&result.at>=data.at&&result.at<=Date.now()+60000&&result.at>Date.now()-15000&&validPreview54_(result.preview,p.room)&&result.preview.seq===p.seq)return {reason:'REVALIDATED',body:result.preview.title+'：'+result.preview.body,route};
+  return {reason:result&&PREVIEW_REASONS54.includes(result.reason)?result.reason:'UNAVAILABLE'};
+ }catch(e){return {reason:'UNAVAILABLE'};}
+}
+async function previewReport54_(reason){
+ const row={version:54,reason:PREVIEW_REASONS54.includes(reason)?reason:'UNAVAILABLE',at:Date.now()};
+ try{const state=await pushState139_();if(state){state.previewLog54=(Array.isArray(state.previewLog54)?state.previewLog54:[]).slice(-7).concat(row);await pushState139_(state);}}catch(e){}
+ try{const windows=await self.clients.matchAll({type:'window',includeUncontrolled:false});windows.forEach(c=>{const u=new URL(c.url);if(u.origin===ROOT.origin&&[ROOT.pathname,ROOT.pathname+'index.html'].includes(u.pathname))c.postMessage({type:'push-preview-report54',rows:[row]});});}catch(e){}
+}
+
 self.addEventListener('push',event=>{
  event.waitUntil(queuePushP015_(async()=>{
   let data=null,stored=null;try{data=event.data&&event.data.json();stored=await pushState139_();}catch(e){}
@@ -136,11 +172,13 @@ self.addEventListener('push',event=>{
   const older=!data.test&&stored.totals&&Number.isFinite(data.at)&&data.at<=(stored.totalsAt||0);
   if(!duplicate){stored.sequence=data.sequence;if(!data.test&&!older){stored.totals={unread:data.unread,actions:data.actions,total:data.total,routeP015:noticeRouteP015_(data.routeP015)};stored.totalsAt=Number.isFinite(data.at)&&data.at<=Date.now()+60000?data.at:0;}try{await pushState139_(stored);}catch(e){}}
   const totals=(duplicate||older)&&stored.totals?stored.totals:data;
-  await self.registration.showNotification(data.test?'業務アプリ：通知テスト':'業務アプリ',{
-   body:data.test?'通知テストです。音はiPhoneの消音・集中モード・通知設定に従います。':(previewBody53_(data,duplicate,older)||'未読'+totals.unread+'件・要確認'+totals.actions+'件'),
+  const preview54=await resolvePreview54_(data,duplicate,older);
+  try{await self.registration.showNotification(data.test?'業務アプリ：通知テスト':'業務アプリ',{
+   body:data.test?'通知テストです。音はiPhoneの消音・集中モード・通知設定に従います。':(preview54.body||'未読'+totals.unread+'件・要確認'+totals.actions+'件'),
    tag:data.test?'iec-push139-test':'iec-push139-update',lang:'ja',icon:new URL('../business-app-icon.png',ROOT).href,
-   silent:!!duplicate||!!older||(data.sound218?!soundAllowed218_(data.sound218):data.silent218===true),renotify:!duplicate&&!older,data:{push139:true,routeP015:noticeRouteP015_(totals.routeP015)}
-  });
+   silent:!!duplicate||!!older||(data.sound218?!soundAllowed218_(data.sound218):data.silent218===true),renotify:!duplicate&&!older,data:{push139:true,routeP015:preview54.body?preview54.route:noticeRouteP015_(totals.routeP015)}
+  });}catch(error){await previewReport54_('DISPLAY_FAILED');throw error;}
+  await previewReport54_(preview54.reason);
   if(!data.test){try{await applyBadgeB1_(totals.total);}catch(e){}}
   // A delayed push still has to display a notification. If the app is open,
   // let its verified zero reconcile it; guard against a newer intervening push.

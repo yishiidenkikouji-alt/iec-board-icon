@@ -5,7 +5,7 @@
   'use strict';
   const APP='iec-board-badge', PROTOCOL=1;
   const URL_KEY='iec.board.pwa.gasUrl.v1';
-  const VERSION='2026.11.16-D20';
+  const VERSION='2026.12.02-D20-FIX54';
   const ENTRY=new URL('./',window.location.href);
   const NOTIFY_KEY='iec.board.pwa.notifications:'+ENTRY.pathname;
   const NOTIFY_TAG=APP+':'+ENTRY.pathname+':snapshot';
@@ -31,7 +31,7 @@
     connected:()=>!!state.source,
     request:function(action,payload){return new Promise(function(resolve,reject){
       if(!state.source){reject(new Error('業務アプリとの接続を待ってから設定を開いてください。'));return;}
-      const requestId=randomId(),timer=setTimeout(()=>{pushPending139.delete(requestId);reject(new Error('通知設定の応答を確認できませんでした。設定を開き直して確認してください。'));},45000);
+      const requestId=randomId(),timer=setTimeout(()=>{pushPending139.delete(requestId);reject(new Error('通知設定の応答を確認できませんでした。設定を開き直して確認してください。'));},action==='preview54'?11000:45000);
       pushPending139.set(requestId,{resolve:resolve,reject:reject,timer:timer});send('push-request139',{requestId:requestId,action:action,payload:payload||{}});
     })},
     usePush:async function(enabled){if(enabled&&environment().android&&state.notifyEnabled)await stopNotifications();syncActualBadge();},
@@ -372,6 +372,30 @@
     const data=event.data;
     if(event.source&&event.source.scriptURL===new URL('./sw.js',ENTRY).href&&data&&data.type==='badge-recheckB2'&&Number.isSafeInteger(data.sequence)&&data.sequence>0&&state.count===0&&!document.hidden)syncActualBadge(data.sequence);
   });
+  // One bounded preview read, only requested by the active worker when counts raced.
+  let previewBusy54=false,previewDiagnosticsRead54=false;
+  async function readPreviewDiagnostics54(){
+    if(previewDiagnosticsRead54||!state.source||!state.session||!navigator.serviceWorker)return;
+    previewDiagnosticsRead54=true;let timer;
+    try{
+      const reg=await navigator.serviceWorker.getRegistration(ENTRY.href);if(!reg||reg.scope!==ENTRY.href||!reg.active)return;
+      const rows=await new Promise(resolve=>{const ports=new MessageChannel();timer=setTimeout(()=>{ports.port1.close();resolve([]);},3000);ports.port1.onmessage=e=>{clearTimeout(timer);ports.port1.close();resolve(e.data&&e.data.rows||[]);};reg.active.postMessage({type:'push-diagnostics54'},[ports.port2]);});
+      send('push-preview-report54',{rows:rows});
+    }catch(e){}finally{clearTimeout(timer);}
+  }
+  window.addEventListener('iec-push-ready139',readPreviewDiagnostics54);
+  window.addEventListener('iec-push-reset139',()=>previewDiagnosticsRead54=false);
+  if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',event=>{
+    if(!event.source||event.source.scriptURL!==new URL('./sw.js',ENTRY).href)return;
+    const data=event.data;
+    if(data&&data.type==='push-preview-report54'){send('push-preview-report54',{rows:data.rows});return;}
+    if(!data||data.type!=='push-preview-request54'||!event.ports||!event.ports[0])return;
+    const port=event.ports[0],input=data.input,session=state.session,page=state.pageId;
+    if(previewBusy54||document.hidden||!state.source||!session||!input||!/^[a-f0-9]{32}$/.test(input.channel)||!Number.isSafeInteger(input.seq)||input.seq<1||!Number.isFinite(input.at)||input.at<Date.now()-300000||input.at>Date.now()+60000||!/^(company|reports|health|(?:dm|grp)-[a-f0-9]{32})$/.test(input.room)){port.postMessage({reason:'UNAVAILABLE'});port.close();return;}
+    previewBusy54=true;
+    window.IecPushTransport139.request('preview54',input).then(result=>{port.postMessage(session===state.session&&page===state.pageId&&state.source&&!document.hidden?result:{reason:'CHANGED'});},()=>{port.postMessage({reason:'UNAVAILABLE'});}).finally(()=>{previewBusy54=false;port.close();});
+  });
+
   window.addEventListener('focus',()=>{render();});
   window.addEventListener('offline',()=>{notice('オフラインです。新しい件数は取得していません。');render();});
   window.addEventListener('online',resume);
