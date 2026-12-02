@@ -119,7 +119,7 @@
      const found=value.match(new RegExp('(?:^|,\\s*)'+name+';dur=([0-9.]+)(?:,|$)'));timing[key]=found?number(Number(found[1])):null;
     }}catch(ignore){}
     if(!current())throw Error('navigation');
-    if(!response.ok||data.ok!==true)throw Object.assign(Error(data.message||'応答を確認できません。'),{code:data.code||'UNAVAILABLE'});
+    if(!response.ok||data.ok!==true)throw Object.assign(Error(data.message||'応答を確認できません。'),{code:data.code||'UNAVAILABLE',...(data.dependency56&&data.dependency56.dependency==='gas-urlfetch'&&data.dependency56.reason==='QUOTA_DAILY'?{dependency56:{dependency:'gas-urlfetch',reason:'QUOTA_DAILY',retryAfterMs:Math.min(300000,Math.max(1000,Number(data.dependency56.retryAfterMs)||300000)),blocked:data.dependency56.blocked===true}}:{})});
     if(body.op==='startupCard'&&data.result&&typeof data.result==='object'){
      if(!data.result.nativeReadP086)data.result.nativeReadP086={};
      data.result.nativeReadP086.client=numbers(timing,CLIENT_TIMINGS);
@@ -204,7 +204,7 @@
    if(!current()||result.version!=='P086-NATIVE-1'||typeof result.html!=='string'||!result.html.includes('data-native-p086'))throw Error('bootstrap');
    const supported=result.startupCardP086==='P086-CARD-1';cardCapability(supported);
    const access55=result.access||{},policy55=access55.policy205||{};
-   const talkFirst55=result.startupView55==='talk'&&access55.accessVerified===true&&access55.identityConfirmed===true&&policy55.enabled===true&&policy55.screen!=='field'&&!access55.approvalOnly&&policy55.features&&policy55.features.talk===true;
+   const talkFirst55=result.startupView55==='talk'&&access55.accessVerified===true&&access55.identityConfirmed===true&&policy55.enabled===true&&policy55.screen!=='field'&&policy55.features&&policy55.features.talk===true;
    if(supported&&!talkFirst55)startCard();else if(talkFirst55)s.cardMetrics={state:'deferred-talk55'};else discardCard('unsupported');
    s.metrics.bootstrapMs=Math.round(performance.now()-started);
    const host={access:result.access,nonce:o.nonce,matches:w=>current()&&w===o.frame.contentWindow,
