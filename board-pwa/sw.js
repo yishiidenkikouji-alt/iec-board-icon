@@ -1,11 +1,11 @@
 /* Offline cache is limited to these public shell files. Never cache GAS, data,
  * identities, tokens, URLs saved by the user, or responses from other origins.
- * Notification state is isolated in IndexedDB; payloads contain counts only.
+ * Notification state keeps counts only. Authorized preview text is transient.
  */
 'use strict';
 const ROOT=new URL('./',self.location.href);
 const PREFIX='iec-board-pwa-shell:'+ROOT.pathname+':';
-const CACHE=PREFIX+'v64-entry-d20';
+const CACHE=PREFIX+'v65-entry-d20-fix53';
 const FILES=['./','./index.html','./styles.css','./config.js','./entry-startup-d20.js','./entry-native-p086.js','./entry-startup.js','./connection-diagnostics.js','./entry-session.js','./app.js','./push139.js','./settings-menu.js','./manifest.webmanifest'];
 const PUBLIC_URLS=FILES.map(path=>new URL(path,ROOT).href);
 self.addEventListener('install',event=>{
@@ -107,7 +107,7 @@ self.addEventListener('message',event=>{
     await applyBadgeB1_(data.total);port.postMessage({ok:true,persisted:persisted});return;
    }
    const channel=event.data.channel;if(channel!==''&&!/^[a-f0-9]{32}$/.test(channel))throw new Error('channel');
-   const old=await pushState139_();if(!old||old.channel!==channel)await pushState139_({channel:channel,sequence:0,totals:null});port.postMessage({ok:true});
+   const old=await pushState139_();if(!old||old.channel!==channel){await clearReadNotificationsB1_();await pushState139_({channel:channel,sequence:0,totals:null});}port.postMessage({ok:true});
   }catch(e){port.postMessage({ok:false});}
  }));
 });
@@ -121,6 +121,12 @@ function soundAllowed218_(settings,now){
  const minutes=t=>Number(t.slice(0,2))*60+Number(t.slice(3)),start=minutes(settings.start),end=minutes(settings.end);
  return start<end?settings.days.includes(day)&&minute>=start&&minute<end:(minute>=start&&settings.days.includes(day))||(minute<end&&settings.days.includes((day+6)%7));
 }
+function previewBody53_(data,duplicate,older){
+ const p=data&&data.preview53,r=noticeRouteP015_(data&&data.routeP015);
+ if(data.test||duplicate||older||!p||p.version!==53||r.view!=='talk'||p.room!==r.room||!Number.isFinite(data.at)||data.at>Date.now()+60000||data.at<Date.now()-300000)return '';
+ if(typeof p.title!=='string'||typeof p.body!=='string'||!p.title.trim()||!p.body.trim()||Array.from(p.title).length>30||Array.from(p.body).length>60||/[\u0000-\u001f\u007f-\u009f\u202a-\u202e\u2066-\u2069]/.test(p.title+p.body))return '';
+ return p.title+'：'+p.body;
+}
 self.addEventListener('push',event=>{
  event.waitUntil(queuePushP015_(async()=>{
   let data=null,stored=null;try{data=event.data&&event.data.json();stored=await pushState139_();}catch(e){}
@@ -131,7 +137,7 @@ self.addEventListener('push',event=>{
   if(!duplicate){stored.sequence=data.sequence;if(!data.test&&!older){stored.totals={unread:data.unread,actions:data.actions,total:data.total,routeP015:noticeRouteP015_(data.routeP015)};stored.totalsAt=Number.isFinite(data.at)&&data.at<=Date.now()+60000?data.at:0;}try{await pushState139_(stored);}catch(e){}}
   const totals=(duplicate||older)&&stored.totals?stored.totals:data;
   await self.registration.showNotification(data.test?'業務アプリ：通知テスト':'業務アプリ',{
-   body:data.test?'通知テストです。音はiPhoneの消音・集中モード・通知設定に従います。':'未読'+totals.unread+'件・要確認'+totals.actions+'件',
+   body:data.test?'通知テストです。音はiPhoneの消音・集中モード・通知設定に従います。':(previewBody53_(data,duplicate,older)||'未読'+totals.unread+'件・要確認'+totals.actions+'件'),
    tag:data.test?'iec-push139-test':'iec-push139-update',lang:'ja',icon:new URL('../business-app-icon.png',ROOT).href,
    silent:!!duplicate||!!older||(data.sound218?!soundAllowed218_(data.sound218):data.silent218===true),renotify:!duplicate&&!older,data:{push139:true,routeP015:noticeRouteP015_(totals.routeP015)}
   });
@@ -144,6 +150,7 @@ self.addEventListener('push',event=>{
   }catch(e){}}
  }));
 });
+
 
 
 
