@@ -194,7 +194,7 @@
    s.originTicket=saved.ticket;s.ticketHash=await hash(saved.ticket);
    const {auth,lib}=await sdk();await signInQueue;if(!current())return;let result;
    const started=performance.now();
-   if(auth.currentUser)try{if(cardCapability())startCard();result=await request({op:'bootstrap'});}catch(e){discardCard('bootstrap-failed');if(!['AUTH','RECONNECT'].includes(e.code))throw e;}
+   if(auth.currentUser)try{result=await request({op:'bootstrap'});}catch(e){discardCard('bootstrap-failed');if(!['AUTH','RECONNECT'].includes(e.code))throw e;}
    if(!result){
     const grant=await request({op:'enroll',ticket:saved.ticket},false);
     if(!current()||grant.version!=='P086-NATIVE-1'||grant.ticketHash!==s.ticketHash)throw Error('grant');
@@ -203,7 +203,9 @@
    }
    if(!current()||result.version!=='P086-NATIVE-1'||typeof result.html!=='string'||!result.html.includes('data-native-p086'))throw Error('bootstrap');
    const supported=result.startupCardP086==='P086-CARD-1';cardCapability(supported);
-   if(supported)startCard();else discardCard('unsupported');
+   const access55=result.access||{},policy55=access55.policy205||{};
+   const talkFirst55=result.startupView55==='talk'&&access55.accessVerified===true&&access55.identityConfirmed===true&&policy55.enabled===true&&policy55.screen!=='field'&&!access55.approvalOnly&&policy55.features&&policy55.features.talk===true;
+   if(supported&&!talkFirst55)startCard();else if(talkFirst55)s.cardMetrics={state:'deferred-talk55'};else discardCard('unsupported');
    s.metrics.bootstrapMs=Math.round(performance.now()-started);
    const host={access:result.access,nonce:o.nonce,matches:w=>current()&&w===o.frame.contentWindow,
     call:async(w,method,args,context)=>{
