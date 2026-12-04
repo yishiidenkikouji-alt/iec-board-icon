@@ -8,14 +8,15 @@ window.IEC_PWA_CONFIG = Object.freeze({
   gasUrl: 'https://script.google.com/macros/s/AKfycbyDl12j_i0NvCN45tSVgM0ngzAWE73hpuz69Mm9MMRQT_gZkrNJXgJNlGqAee-YG_7c/exec',
   nativeP086: true, // Default for existing authorized users; server checks remain authoritative.
   nativeP086OptIn: true, // Keep a per-device fallback choice in connection diagnostics.
-  version: '2026.12.04-D21'
+  nativeP086Migration: '2026.12.04-speed1', // One-time speed-first migration for legacy per-device choice.
+  version: '2026.12.04-D22'
 });
 
 
 /* D21: detect an older cached entry shell without touching board or attendance data. */
 (function(){
   'use strict';
-  const CURRENT='2026.12.04-D21',ID='entryUpdateNoticeD21';
+  const CURRENT='2026.12.04-D22',ID='entryUpdateNoticeD22';
   let tries=0,timer=null;
   function showIfOld(){
     const version=(document.getElementById('entryVersion')||{}).textContent||'';
