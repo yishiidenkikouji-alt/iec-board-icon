@@ -6,7 +6,7 @@
  */
 window.IEC_PWA_CONFIG = Object.freeze({
   gasUrl: 'https://script.google.com/macros/s/AKfycbyDl12j_i0NvCN45tSVgM0ngzAWE73hpuz69Mm9MMRQT_gZkrNJXgJNlGqAee-YG_7c/exec',
-  nativeP086: true, // Default for existing authorized users; server checks remain authoritative.
+  nativeP086: false, // Default for existing authorized users; server checks remain authoritative.
   nativeP086OptIn: false, // Keep a per-device fallback choice in connection diagnostics.
   nativeP086Migration: '2026.12.04-speed1', // One-time speed-first migration for legacy per-device choice.
   version: '2026.12.04-D22'
