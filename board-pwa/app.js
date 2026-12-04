@@ -5,7 +5,7 @@
   'use strict';
   const APP='iec-board-badge', PROTOCOL=1;
   const URL_KEY='iec.board.pwa.gasUrl.v1';
-  const VERSION='2026.12.02-D20-FIX54';
+  const VERSION='2026.12.04-D21';
   const ENTRY=new URL('./',window.location.href);
   const NOTIFY_KEY='iec.board.pwa.notifications:'+ENTRY.pathname;
   const NOTIFY_TAG=APP+':'+ENTRY.pathname+':snapshot';
@@ -15,7 +15,7 @@
     gasUrl:'',source:null,origin:'',pageId:'',session:'',sequence:0,
     count:null,unread:null,actions:null,complete:false,updatedAt:0,status:'waiting',receivedAt:0,permissionBusy:false,badgeSyncStatus:'最新件数を待っています',
     testing:false,worker:'確認中',notice:'',badgeBusy:false,badgeDesired:null,
-    badgeRevision:0,lastApplied:null,loadStarted:0,notifyEnabled:false,notifyLast:null
+    badgeRevision:0,lastApplied:null,loadStarted:0,notifyEnabled:false,notifyLast:null,updateAvailable:false,updateVersion:'',versionCheck:'未確認'
   };
   let lastFocus=null, closeReloadTimer=null,pendingNoticeP015=null;
   window.IecEntryStartViewP082=()=>pendingNoticeP015?(pendingNoticeP015.view==='talk'?'talk':'inbox'):'personal';
@@ -115,6 +115,74 @@
     }catch(e){notice('件数通知は停止しました。表示済みの通知は通知欄から消してください。');}
   }
   function notice(text){state.notice=String(text||'');el('actionStatus').textContent=state.notice;}
+
+  let versionCheckBusy=false,lastVersionCheck=0,updateNotice=null;
+  function renderUpdateNotice(){
+    if(!updateNotice){
+      const wrap=document.createElement('div');
+      wrap.id='entryUpdateNoticeD21';
+      wrap.setAttribute('role','status');
+      wrap.setAttribute('aria-live','polite');
+      wrap.hidden=true;
+      wrap.style.cssText='box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px;background:#fff3cd;color:#5c4200;border-bottom:1px solid #e0bd52;font:14px/1.45 system-ui,sans-serif;';
+      const textNode=document.createElement('span');
+      textNode.textContent='新しい画面があります。更新して開き直してください。';
+      const button=document.createElement('button');
+      button.type='button';
+      button.textContent='更新して開き直す';
+      button.style.cssText='flex:0 0 auto;min-height:44px;padding:8px 12px;border:1px solid #8a6d1d;border-radius:8px;background:#fff;color:#5c4200;font:inherit;';
+      button.onclick=reloadForEntryUpdate;
+      wrap.appendChild(textNode);
+      wrap.appendChild(button);
+      document.body.insertBefore(wrap,el('boardArea'));
+      updateNotice=wrap;
+    }
+    updateNotice.hidden=!state.updateAvailable;
+    if(!updateNotice.hidden){
+      const button=updateNotice.querySelector('button');
+      if(button){button.disabled=false;button.textContent='更新して開き直す';}
+    }
+  }
+  async function reloadForEntryUpdate(){
+    if(!updateNotice)return;
+    const button=updateNotice.querySelector('button');
+    if(button){button.disabled=true;button.textContent='更新中…';}
+    try{
+      const registration=await navigator.serviceWorker.getRegistration(ENTRY.href);
+      if(registration){
+        await registration.update();
+        if(registration.waiting&&registration.waiting.postMessage)registration.waiting.postMessage({type:'SKIP_WAITING'});
+        await new Promise(resolve=>{
+          let done=false;
+          const finish=()=>{if(done)return;done=true;resolve();};
+          navigator.serviceWorker.addEventListener('controllerchange',finish,{once:true});
+          setTimeout(finish,3000);
+        });
+      }
+    }catch(ignore){}
+    const next=new URL(location.href);
+    next.searchParams.set('iec_update',state.updateVersion||'latest');
+    window.location.assign(next.href);
+  }
+  async function checkForEntryUpdate(){
+    if(versionCheckBusy||navigator.onLine===false||Date.now()-lastVersionCheck<60000)return;
+    versionCheckBusy=true;
+    lastVersionCheck=Date.now();
+    state.versionCheck='確認中';
+    try{
+      const url=new URL('./version.json',ENTRY);
+      url.searchParams.set('t',String(Date.now()));
+      const response=await fetch(url.href,{cache:'no-store',credentials:'same-origin'});
+      if(!response.ok)throw new Error('version');
+      const data=await response.json();
+      if(data&&typeof data.version==='string'&&/^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[A-Za-z0-9._-]+$/.test(data.version)){
+        state.updateAvailable=data.version!==VERSION;
+        state.updateVersion=state.updateAvailable?data.version:'';
+        state.versionCheck=state.updateAvailable?'新しい入口版あり':'最新';
+      }
+    }catch(ignore){state.versionCheck='未確認';}
+    finally{versionCheckBusy=false;renderUpdateNotice();}
+  }
   function stale(){return !!state.updatedAt&&Date.now()-state.updatedAt>7*60*1000;}
   function render(){
     try{if(window.IecConnectionDiagnosticsD1&&window.IecConnectionDiagnosticsD1.bridge)window.IecConnectionDiagnosticsD1.bridge(state.status);}catch(ignore){}
@@ -157,6 +225,7 @@
     else if(state.count!==null)label='要対応：'+state.count+'件（再確認待ち）';
     else label=state.gasUrl?'本人の件数を待っています':'接続先を設定してください';
     el('countLabel').textContent=label;
+    renderUpdateNotice();
   }
   function openSettings(focusConnection){
     if(el('sheetBackdrop').hidden)lastFocus=document.activeElement;
@@ -366,7 +435,7 @@
     state.testing=false;queueBadge(0);configureFrame(url);closeSettings();
   };
   el('reloadBoardButton').onclick=()=>{if(state.gasUrl){configureFrame(state.gasUrl);closeSettings();}};
-  document.addEventListener('visibilitychange',resume);window.addEventListener('pageshow',resume);
+  document.addEventListener('visibilitychange',resume);window.addEventListener('pageshow',function(){resume();checkForEntryUpdate();});
   if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('controllerchange',()=>{syncActualBadge();resume();});
   if(navigator.serviceWorker)navigator.serviceWorker.addEventListener('message',event=>{
     const data=event.data;
@@ -398,7 +467,7 @@
 
   window.addEventListener('focus',()=>{render();});
   window.addEventListener('offline',()=>{notice('オフラインです。新しい件数は取得していません。');render();});
-  window.addEventListener('online',resume);
+  window.addEventListener('online',function(){resume();checkForEntryUpdate();});
   setInterval(render,15000); // Local status display only, not a server refresh.
   async function registerWorker(){
     if(!('serviceWorker' in navigator)||!window.isSecureContext){state.worker='利用できません（前景のAPI試験とは別）';render();return;}
@@ -419,7 +488,9 @@
     else {el('startStatus').textContent='接続先の /exec URLを「接続先設定」で登録してください。';render();}
   }
   void startConnectionD3();
+  void checkForEntryUpdate();
   void registerWorker();
+  setInterval(checkForEntryUpdate,10*60*1000);
 })();
 
 
