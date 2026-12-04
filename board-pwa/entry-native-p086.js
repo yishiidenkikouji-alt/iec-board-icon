@@ -18,8 +18,22 @@
  // A capability hint only. Every read still requires current server authorization.
  function cardCapability(value){try{if(value===undefined)return localStorage.getItem(CARD_CAP)==='P086-CARD-1';if(value)localStorage.setItem(CARD_CAP,'P086-CARD-1');else localStorage.removeItem(CARD_CAP);}catch(ignore){}return false;}
  function wantsCard(){try{return typeof window.IecEntryStartViewP082!=='function'||window.IecEntryStartViewP082()==='personal';}catch(ignore){return false;}}
- function selected(){try{const value=localStorage.getItem(CHOICE);if(value==='0'||value==='1')return value==='1';}catch(ignore){}return (window.IEC_PWA_CONFIG||{}).nativeP086===true;}
- function enabled(){const c=window.IEC_PWA_CONFIG||{};return (c.nativeP086===true||c.nativeP086OptIn===true)&&selected();}
+ function selected(){
+  const c=window.IEC_PWA_CONFIG||{};
+  try{
+   const value=localStorage.getItem(CHOICE);
+   // Speed-first migration: devices that explicitly selected the legacy GAS
+   // path are moved to the native Firebase path once. If native startup is
+   // unavailable, the existing normal fallback remains available.
+   if(value==='0'&&c.nativeP086Migration==='2026.12.04-speed1'){
+    localStorage.setItem(CHOICE,'1');
+    return true;
+   }
+   if(value==='0'||value==='1')return value==='1';
+  }catch(ignore){}
+  return c.nativeP086===true;
+}
+function enabled(){const c=window.IEC_PWA_CONFIG||{};return (c.nativeP086===true||c.nativeP086OptIn===true)&&selected();}
  function choose(value){
   if(typeof value!=='boolean')throw Error('起動方式を確認してください。');
   localStorage.setItem(CHOICE,value?'1':'0');
