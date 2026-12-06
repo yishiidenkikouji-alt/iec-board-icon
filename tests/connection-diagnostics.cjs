@@ -9,7 +9,7 @@ function env(map=new Map(),options={}){
  const elements={},events={},writes=[];let ctx;
  class Element{
   constructor(tag='div'){this.tagName=tag;this.children=[];this.hidden=false;this.textContent='';this.value='';this.style={};this.attributes={};this.isConnected=true;this._src='';}
-  appendChild(e){this.children.push(e);e.parentNode=this;return e;}
+  appendChild(e){if(e.parentNode)e.parentNode.children=e.parentNode.children.filter(child=>child!==e);this.children.push(e);e.parentNode=this;return e;}
   setAttribute(k,v){this.attributes[k]=String(v);}
   getAttribute(k){return k==='src'?this._src:(this.attributes[k]??null);}
   removeAttribute(k){delete this.attributes[k];}
@@ -30,7 +30,7 @@ function env(map=new Map(),options={}){
  ctx.window=ctx;ctx.top=ctx;frame.contentWindow.parent=ctx;vm.createContext(ctx);
  function run(p){vm.runInContext(fs.readFileSync(dir+p,'utf8'),ctx,{filename:p});}
  function descendants(e){return [e,...e.children.flatMap(descendants)];}
- function open(){elements.entryBar.children.find(x=>x.textContent==='接続診断').onclick();return text();}
+ function open(){[body,elements.entryBar,elements.entrySettingsHeading].flatMap(descendants).find(x=>x.id==='connectionDiagnosticLauncherD3').onclick();return text();}
  function text(){return descendants(body).find(e=>e.tagName==='textarea').value;}
  function click(label){return descendants(body).find(e=>e.textContent===label&&e.tagName==='button').onclick();}
  if(!options.skipDiagnostics)run('connection-diagnostics.js');
@@ -68,16 +68,24 @@ async function main(){
  // The compact-header diagnostic control reserves space outside the iframe;
  // the ordinary visible header already has its own diagnostic button.
  e=env();e.run('entry-session.js');e.run('app.js');e.elements.entryBar.hidden=true;
+ e.ctx.IecConnectionDiagnosticsD1.bridge('waiting');
  let dock=e.ctx.document.body.children.find(n=>n.id==='connectionDiagnosticDockD20'),launcher=dock.children[0];
  assert.ok(launcher);assert.equal(dock.parentNode,e.ctx.document.body);
  e.ctx.IecConnectionDiagnosticsD1.bridge('waiting');assert.equal(dock.hidden,false);
  assert.doesNotMatch(dock.style.cssText+launcher.style.cssText,/position:\s*(fixed|absolute)/);
- launcher.onclick();assert.match(e.text(),/接続診断 2026.11.16-D20/);
- e.ctx.IecConnectionDiagnosticsD1.bridge('ready');assert.equal(dock.hidden,true);
+ launcher.onclick();assert.match(e.text(),/^入口版：/);
+ assert.equal(launcher.textContent,'診断');assert.equal(e.ctx.document.getElementById('startGuide').children.length,0);
+ e.ctx.IecConnectionDiagnosticsD1.bridge('ready');assert.equal(dock.hidden,false);
  for(const status of ['no-user','reset','waiting','unavailable']){e.ctx.IecConnectionDiagnosticsD1.bridge(status);assert.equal(dock.hidden,false);}
- e.ctx.IecConnectionDiagnosticsD1.bridge('ready');e.ctx.IecConnectionDiagnosticsD1.bridge('untrusted');assert.equal(dock.hidden,true);
+ e.ctx.IecConnectionDiagnosticsD1.bridge('ready');e.ctx.IecConnectionDiagnosticsD1.bridge('untrusted');assert.equal(dock.hidden,false);
  e.ctx.IEC_PWA_CONFIG.nativeP086OptIn=true;e.ctx.IecConnectionDiagnosticsD1.bridge('ready');assert.equal(dock.hidden,false);
  e.elements.entryBar.hidden=false;e.ctx.IecConnectionDiagnosticsD1.bridge('ready');assert.equal(dock.hidden,true);
+ assert.equal(launcher.parentNode,e.elements.entryBar);assert.equal(dock.children.length,0);
+ e.elements.sheetBackdrop.hidden=false;e.ctx.IecConnectionDiagnosticsD1.bridge('ready');
+ assert.equal(launcher.parentNode,e.elements.entrySettingsHeading);
+ e.ctx.IecNativeP086={active:()=>true};
+ e.ctx.IecNativeHost={report:()=>({latestCardMs:1875,talkReadyMs:null,screenReadyMs:700})};
+ assert.match(e.open(),/起動方式：高速起動\n入口から本人カード：1\.88秒\n入口からトーク接続（Firebase）：未計測/);
  console.log('PASS: D3 launcher outside hidden GAS/header, bridge visibility,  startup/current states, persistence marker across reload, denied/dropped storage, malformed data, redaction/copy, resume protocol origin/nonce/source/conflict/save/remove, real app submit, missing/broken diagnostics isolation, SW inclusion.');
 }
 module.exports={env,url,key,ticket,revision,stored,URL_KEY,TEST_KEY,ROOT,tick};

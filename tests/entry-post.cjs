@@ -22,6 +22,7 @@ test('returning-session fallback uses the registered GAS startup once, also when
   e.ctx.IecNativeP086={cancel(){},start(o){attempts++;fallback=o.fallback;return true;}};
   e.frame.src=url;await settle();assert.equal(e.forms.length,0);
   fallback(true);await settle();
+  assert.equal(e.ctx.IecEntryPostP082.report().resumeFallback,true);
   assert.equal(attempts,1);assert.equal(e.forms.length,supported?1:0);
   if(supported){assert.equal(e.forms[0].fields.ticket,ticket);assert.equal(e.forms[0].fields.revision,revision);}
   assert.equal(new URL(e.frame.src).origin,'https://script.google.com');assert.equal(e.map.get(key),stored);
