@@ -28,7 +28,10 @@ function appEnv(){
  const events={},elements={},posts=[],timers=new Map();let timerId=0,readyResolve;
  const frame=elements.boardFrame={hidden:true,contentWindow:{postMessage(data){posts.push(data);}}};
  const registration={scope:ROOT,active:{postMessage(data,ports){messages.push(data);queueMicrotask(()=>ports[0].reply({ok:true}));}}},messages=[];
- const serviceWorker={ready:new Promise(resolve=>readyResolve=resolve),register:async()=>registration,addEventListener:(name,fn)=>events['sw:'+name]=fn};
+ const serviceWorker={ready:new Promise(resolve=>readyResolve=resolve),register:async()=>registration,addEventListener(name,fn){
+  const event='sw:'+name,previous=events[event];
+  events[event]=message=>{if(previous)previous(message);fn(message);};
+ }};
  class MessageChannel{
   constructor(){this.port1={close(){}};this.port2={reply:data=>this.port1.onmessage({data})};}
  }

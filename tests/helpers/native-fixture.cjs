@@ -12,8 +12,9 @@ function fixture(settings={}){
  w.IEC_PWA_CONFIG={nativeP086:true};w.IecDeviceStorageD3={readTicket:async()=>({ticket})};
  if(settings.capability)w.localStorage.setItem('iec.entry.card.p086:/iec-board-icon/board-pwa/','P086-CARD-1');
  if(settings.view)w.IecEntryStartViewP082=()=>settings.view;
- const auth={currentUser:{getIdToken:async()=> 'ID_TOKEN'},authStateReady:async()=>{}};
- const lib={initializeAuth:()=>auth,indexedDBLocalPersistence:{},browserLocalPersistence:{},browserSessionPersistence:{},signInWithCustomToken:async()=>{signins++;auth.currentUser={getIdToken:async()=> 'ID_TOKEN'};},signOut:async()=>{signouts++;auth.currentUser=null;}};
+ const sessionUser=()=>({uid:'fixture-session',getIdToken:async()=> 'ID_TOKEN'});
+ const auth={currentUser:sessionUser(),authStateReady:async()=>{}};
+ const lib={initializeAuth:()=>auth,indexedDBLocalPersistence:{},browserLocalPersistence:{},browserSessionPersistence:{},signInWithCustomToken:async()=>{signins++;auth.currentUser=sessionUser();},signOut:async()=>{signouts++;auth.currentUser=null;}};
  w.loadSDK=async url=>url.endsWith('firebase-app.js')?{initializeApp:()=>({})}:lib;
  w.fetch=async(url,options)=>{
   const body=JSON.parse(options.body);calls.push({body,options});if(delay)await delay;
@@ -23,7 +24,7 @@ function fixture(settings={}){
   if(body.op==='rpc'&&settings.rpcErrors&&settings.rpcErrors[body.method])return {ok:false,json:async()=>({ok:false,code:settings.rpcErrors[body.method]})};
   if(failure)return {ok:false,json:async()=>({ok:false,code:failure})};
   const result=body.op==='enroll'?{version:'P086-NATIVE-1',customToken:'CUSTOM',ticketHash:crypto.createHash('sha256').update(ticket).digest('hex')}:
-   body.op==='bootstrap'?{version:'P086-NATIVE-1',html:'<html><head><script data-native-p086></script><script type="application/json" id="deviceResumeBootstrap">{}</script></head><body>REAL_APP</body></html>',access:{identityKey:'id',deviceUser:'user'},...(settings.supported?{startupCardP086:'P086-CARD-1'}:{})}:
+   body.op==='bootstrap'?{version:'P086-NATIVE-1',html:'<html><head><script data-native-p086></script><script type="application/json" id="deviceResumeBootstrap">{}</script></head><body>REAL_APP</body></html>',access:settings.access||{identityKey:'id',deviceUser:'user'},startupView55:settings.startupView55,...(settings.supported?{startupCardP086:'P086-CARD-1'}:{})}:
    body.op==='startupCard'?{data:[{name:'user',place:'current-place'}]}:{saved:true};
   return {ok:true,json:async()=>({ok:true,result})};
  };

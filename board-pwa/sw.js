@@ -5,8 +5,8 @@
 'use strict';
 const ROOT=new URL('./',self.location.href);
 const PREFIX='iec-board-pwa-shell:'+ROOT.pathname+':';
-const CACHE=PREFIX+'v71-entry-d22';
-const FILES=['./','./index.html','./styles.css','./config.js','./entry-startup-d20.js','./entry-native-p086.js','./entry-startup.js','./connection-diagnostics.js','./entry-session.js','./app.js','./push139.js','./settings-menu.js','./manifest.webmanifest','./version.json'];
+const CACHE=PREFIX+'v72-entry-d23';
+const FILES=['./','./index.html','./styles.css','./config.js','./entry-startup-d23.js','./entry-native-p086.js','./entry-startup.js','./connection-diagnostics.js','./entry-session.js','./app.js','./push139.js','./settings-menu.js','./manifest.webmanifest','./version.json'];
 const PUBLIC_URLS=FILES.map(path=>new URL(path,ROOT).href);
 self.addEventListener('install',event=>{
   // Do not populate a new shell cache from still-fresh older HTTP responses.
@@ -25,14 +25,21 @@ self.addEventListener('fetch',event=>{
   if(!PUBLIC_URLS.includes(plain))return;
   const request=new Request(plain,{cache:'no-cache',credentials:'same-origin'});
   // Return the cached public shell immediately; refresh it without blocking startup.
-  const update=fetch(request).then(async response=>{
+  const refresh=()=>fetch(request).then(async response=>{
     if(response.ok&&response.type!=='opaque'){
       try{const cache=await caches.open(CACHE);await cache.put(plain,response.clone());}catch(error){/* Storage failure must not block a live response. */}
     }
     return response;
   });
+  const cached=caches.open(CACHE).then(cache=>cache.match(plain)).catch(()=>null);
+  // Every release that changes the startup program publishes a new filename.
+  if(plain===new URL('./entry-startup-d23.js',ROOT).href){
+    event.respondWith(cached.then(saved=>saved||refresh()).catch(()=>Response.error()));
+    return;
+  }
+  const update=refresh();
   event.waitUntil(update.then(()=>undefined,()=>undefined));
-  event.respondWith(caches.open(CACHE).then(cache=>cache.match(plain)).catch(()=>null).then(saved=>{
+  event.respondWith(cached.then(saved=>{
     return saved||update.catch(()=>Response.error());
   }));
 });

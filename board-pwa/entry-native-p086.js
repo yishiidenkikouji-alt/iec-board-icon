@@ -11,29 +11,30 @@
  const GAS='https://script.google.com/macros/s/AKfycbyDl12j_i0NvCN45tSVgM0ngzAWE73hpuz69Mm9MMRQT_gZkrNJXgJNlGqAee-YG_7c/exec';
  const CHOICE='iec.entry.native.p086:/iec-board-icon/board-pwa/';
  const CARD_CAP='iec.entry.card.p086:/iec-board-icon/board-pwa/';
+ const RESUME_RETRY='iec.entry.resume-retry.p086:/iec-board-icon/board-pwa/';
+ const RESUME_RETRY_MS=10*60*1000;
  // Only these reviewed reads may run without invalidating the current card.
  // Unknown operations and writes still invalidate it, including after claim.
  const CARD_SAFE_READS=new Set(['getClientModule212','issueFirebaseP012','getDeviceAccessConfigV2','getWebPushStatus139','getHomeQuickData140','getHomeUnread140','getHomePeerSnapshot144','getHomeSupport147','getHomeApprovalP014','getTalkRooms218','getTalkPage219','getTalkBoot226']);
  const CARD_RESULT_AGE_MS=3000;
  // A capability hint only. Every read still requires current server authorization.
  function cardCapability(value){try{if(value===undefined)return localStorage.getItem(CARD_CAP)==='P086-CARD-1';if(value)localStorage.setItem(CARD_CAP,'P086-CARD-1');else localStorage.removeItem(CARD_CAP);}catch(ignore){}return false;}
+ function resumeAvailable(){
+  if(!cardCapability())return false;
+  try{
+   const remaining=Number(localStorage.getItem(RESUME_RETRY))-Date.now();
+   return !(remaining>0&&remaining<=RESUME_RETRY_MS);
+  }catch(ignore){return true;}
+ }
  function wantsCard(){try{return typeof window.IecEntryStartViewP082!=='function'||window.IecEntryStartViewP082()==='personal';}catch(ignore){return false;}}
  function selected(){
   const c=window.IEC_PWA_CONFIG||{};
   try{
    const value=localStorage.getItem(CHOICE);
-   // Speed-first migration: devices that explicitly selected the legacy GAS
-   // path are moved to the native Firebase path once. If native startup is
-   // unavailable, the existing normal fallback remains available.
-   if(value==='0'&&c.nativeP086Migration==='2026.12.04-speed1'){
-    localStorage.setItem(CHOICE,'1');
-    return true;
-   }
    if(value==='0'||value==='1')return value==='1';
   }catch(ignore){}
-  return c.nativeP086===true;
-}
-function enabled(){const c=window.IEC_PWA_CONFIG||{};return (c.nativeP086===true||c.nativeP086OptIn===true)&&selected();}
+  return c.nativeP086===true||(c.nativeP086ResumeOnly===true&&cardCapability());
+ }
  function choose(value){
   if(typeof value!=='boolean')throw Error('起動方式を確認してください。');
   localStorage.setItem(CHOICE,value?'1':'0');
@@ -101,19 +102,33 @@ function enabled(){const c=window.IEC_PWA_CONFIG||{};return (c.nativeP086===true
   });
   return sdkPromise;
  }
- function cancel(){if(active){active.cancelled=true;clearInterval(active.check);active=null;}window.IecNativeHost=null;}
+ function cancel(){if(active){active.cancelled=true;clearInterval(active.check);clearTimeout(active.resumeTimer);active.resumeRequest?.abort();active=null;}window.IecNativeHost=null;}
  function scriptJson(x){return JSON.stringify(x).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));}
  function start(o){
-  if(!enabled()||o.url!==GAS)return false;
+  const config=window.IEC_PWA_CONFIG||{};
+  const resumeOnly=config.nativeP086ResumeOnly===true;
+  const permitted=resumeOnly?resumeAvailable():config.nativeP086===true||config.nativeP086OptIn===true;
+  if(o.url!==GAS||!permitted||!selected())return false;
   cancel();const s={cancelled:false,attached:false,check:null,ticketHash:'',key:o.key,originTicket:'',gasCalls:0,checking:false,card:null,claimedCard:null,cardAttempted:false,
    cardMetrics:{state:'not-started',startedMs:null,requestedMs:null,receivedMs:null,leadMs:null},
    metrics:{version:'P086-OPERATIONS-1',path:'firebase',screenReadyMs:null,latestCardMs:null,talkReadyMs:null,privateHtmlMs:null,bootstrapMs:null}};
   active=s;const current=()=>active===s&&!s.cancelled&&o.current();
   s.current=current;s.frame=o.frame;s.at=new Date().toISOString();s.background=!!document.hidden;
-  function failBeforeStart(){if(!current()||s.attached)return;cancel();o.fallback();}
+  function failBeforeStart(error){
+   if(!current()||s.attached)return;
+   if(resumeOnly){
+    if(['AUTH','RECONNECT'].includes(error?.code))cardCapability(false);
+    else try{localStorage.setItem(RESUME_RETRY,String(Date.now()+RESUME_RETRY_MS));}catch(ignore){}
+   }
+   cancel();o.fallback(resumeOnly);
+  }
+  function checkResumeUser(){
+   if(resumeOnly&&s.auth.currentUser?.uid!==s.resumeUid)throw Object.assign(Error('本人確認を更新してください。'),{code:'RECONNECT'});
+  }
   async function unchanged(){
    const saved=await window.IecDeviceStorageD3.readTicket(o.key,current);
    if(!current()||saved.ticket!==s.originTicket)throw Object.assign(Error('保存した利用者が変わりました。'),{code:'RECONNECT'});
+   checkResumeUser();
   }
   async function request(body,authenticated=true,diagnostic){
    const begun=performance.now(),timing=diagnostic&&diagnostic.metrics||{};
@@ -123,7 +138,10 @@ function enabled(){const c=window.IEC_PWA_CONFIG||{};return (c.nativeP086===true
    mark=performance.now();
    if(authenticated){if(!auth.currentUser)throw Object.assign(Error('本人確認が必要です。'),{code:'AUTH'});headers.Authorization='Bearer '+await auth.currentUser.getIdToken();headers['X-IEC-Ticket-Hash']=s.ticketHash;}
    timing.tokenMs=Math.round(performance.now()-mark);
+   if(!current())throw Error('navigation');
+   checkResumeUser();
    const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),75000);
+   if(resumeOnly&&body.op==='bootstrap')s.resumeRequest=controller;
    try{
     const fetchStarted=performance.now();timing.beforeFetchMs=Math.round(fetchStarted-begun);
     const response=await fetch(diagnostic&&diagnostic.probe?LOAD_API:API,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',credentials:'omit',signal:controller.signal});
@@ -133,13 +151,14 @@ function enabled(){const c=window.IEC_PWA_CONFIG||{};return (c.nativeP086===true
      const found=value.match(new RegExp('(?:^|,\\s*)'+name+';dur=([0-9.]+)(?:,|$)'));timing[key]=found?number(Number(found[1])):null;
     }}catch(ignore){}
     if(!current())throw Error('navigation');
+    checkResumeUser();
     if(!response.ok||data.ok!==true)throw Object.assign(Error(data.message||'応答を確認できません。'),{code:data.code||'UNAVAILABLE',...(data.dependency56&&data.dependency56.dependency==='gas-urlfetch'&&data.dependency56.reason==='QUOTA_DAILY'?{dependency56:{dependency:'gas-urlfetch',reason:'QUOTA_DAILY',retryAfterMs:Math.min(300000,Math.max(1000,Number(data.dependency56.retryAfterMs)||300000)),blocked:data.dependency56.blocked===true}}:{})});
     if(body.op==='startupCard'&&data.result&&typeof data.result==='object'){
      if(!data.result.nativeReadP086)data.result.nativeReadP086={};
      data.result.nativeReadP086.client=numbers(timing,CLIENT_TIMINGS);
     }
     return data.result;
-   }finally{timing.totalMs=Math.round(performance.now()-begun);clearTimeout(timer);}
+   }finally{timing.totalMs=Math.round(performance.now()-begun);clearTimeout(timer);if(s.resumeRequest===controller)s.resumeRequest=null;}
   }
   s.measureRead=async()=>{
    const started=performance.now(),client={};
@@ -197,18 +216,30 @@ function enabled(){const c=window.IEC_PWA_CONFIG||{};return (c.nativeP086===true
    return {value:answer.value};
   }
   function invalidate(){
-   if(!current())return;s.cancelled=true;clearInterval(s.check);
+   if(!current())return;
+   if(resumeOnly){
+    cardCapability(false);
+    if(s.metrics.latestCardMs===null&&s.metrics.talkReadyMs===null){
+     cancel();o.frame.removeAttribute('srcdoc');o.fallback(true);return;
+    }
+   }
+   s.cancelled=true;clearInterval(s.check);
    try{o.frame.contentWindow.suspendDeviceIdentity_('本人確認を更新してください。入口を開き直してください。');}catch(ignore){}
    o.frame.removeAttribute('srcdoc');o.frame.srcdoc='<p style="font:18px sans-serif;padding:24px">本人確認を更新してください。業務アプリを開き直してください。</p>';
-   void sdk().then(x=>x.lib.signOut(x.auth));
+   if(!resumeOnly)void sdk().then(x=>x.lib.signOut(x.auth));
   }
   async function launch(){
    const saved=await window.IecDeviceStorageD3.readTicket(o.key,current);
-   if(!saved.ticket||!current())return failBeforeStart();
+   if(!saved.ticket||!current())return failBeforeStart({code:'RECONNECT'});
    s.originTicket=saved.ticket;s.ticketHash=await hash(saved.ticket);
    const {auth,lib}=await sdk();await signInQueue;if(!current())return;let result;
-   const started=performance.now();
-   if(auth.currentUser)try{result=await request({op:'bootstrap'});}catch(e){discardCard('bootstrap-failed');if(!['AUTH','RECONNECT'].includes(e.code))throw e;}
+   const started=performance.now(),user=auth.currentUser;
+   if(resumeOnly){
+    if(!user?.uid)return failBeforeStart({code:'AUTH'});
+    s.auth=auth;s.resumeUid=user.uid;
+   }
+   if(user)try{result=await request({op:'bootstrap'});}catch(e){discardCard('bootstrap-failed');if(!['AUTH','RECONNECT'].includes(e.code))throw e;}
+   if(resumeOnly&&!result)return failBeforeStart({code:'RECONNECT'});
    if(!result){
     const grant=await request({op:'enroll',ticket:saved.ticket},false);
     if(!current()||grant.version!=='P086-NATIVE-1'||grant.ticketHash!==s.ticketHash)throw Error('grant');
@@ -216,6 +247,14 @@ function enabled(){const c=window.IEC_PWA_CONFIG||{};return (c.nativeP086===true
     result=await request({op:'bootstrap'});
    }
    if(!current()||result.version!=='P086-NATIVE-1'||typeof result.html!=='string'||!result.html.includes('data-native-p086'))throw Error('bootstrap');
+   if(resumeOnly){
+    const a=result.access;
+    if(!a||a.identityVersion!==3||a.identityConfirmed!==true||a.accessVerified!==true||!a.identityKey||!a.deviceUser||a.policy205?.enabled!==true||a.policy205.screen==='field'||a.approvalOnly)return failBeforeStart({code:'RECONNECT'});
+    await unchanged();
+    if(!current())return;
+    checkResumeUser();
+    clearTimeout(s.resumeTimer);
+   }
    const supported=result.startupCardP086==='P086-CARD-1';cardCapability(supported);
    const access55=result.access||{},policy55=access55.policy205||{};
    const talkFirst55=result.startupView55==='talk'&&access55.accessVerified===true&&access55.identityConfirmed===true&&policy55.enabled===true&&policy55.screen!=='field'&&policy55.features&&policy55.features.talk===true;
@@ -241,6 +280,8 @@ function enabled(){const c=window.IEC_PWA_CONFIG||{};return (c.nativeP086===true
    // Stop reads/display after revocation, and also recheck before each operation.
    s.check=setInterval(async()=>{if(!current()||document.hidden||s.checking)return;s.checking=true;try{await request({op:'check'});}catch(e){if(['AUTH','RECONNECT'].includes(e.code))invalidate();}finally{s.checking=false;}},60000);
   }
+  // Bound the wait for a read-only returning session, including SDK and disk startup.
+  if(resumeOnly)s.resumeTimer=setTimeout(failBeforeStart,4000);
   void launch().catch(failBeforeStart);return true;
  }
  window.IecNativeP086=Object.freeze({start,cancel,selected,choose,diagnostics:currentDiagnostics,measureConcurrentReads,active:()=>!!(active&&active.attached&&!active.cancelled)});

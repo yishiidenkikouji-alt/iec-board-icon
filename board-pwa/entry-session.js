@@ -196,15 +196,15 @@
   window.IecEntryPostP082={report:function(){return {version:'P082-POST-1',path:postModeP082,homeMs:postMarksP082.home??null,cardMs:postMarksP082.card??null};}};
   document.addEventListener('visibilitychange',function(){if(document.hidden&&postP082)postP082.background=true;});
   function deviceLabelP082(){const ua=String(navigator.userAgent||'');return (/iPhone/i.test(ua)?'iPhone':/iPad/i.test(ua)?'iPad':/Android/i.test(ua)?'Android':/Windows/i.test(ua)?'Windows':'端末')+' / 業務アプリ';}
-  function navigateP082(value,forceLegacy,descriptor){
+  function navigateP082(value,forceLegacy,descriptor,skipNative=false){
     stopPostP082();postP082=null;postUrlP082='';postMarksP082={};postModeP082=forceLegacy?'fallback':'normal';
     let target=prepare(value);const generation=state.generation;let parsed;
     try{parsed=new URL(target);}catch(ignore){descriptor.set.call(frame,target);return;}
     const ordinary=state.nonce&&Array.from(parsed.searchParams.keys()).every(k=>k==='iec_resume_nonce');
-    if(ordinary&&!forceLegacy&&window.IecNativeP086&&window.IecNativeP086.start({
+    if(ordinary&&!forceLegacy&&!skipNative&&window.IecNativeP086&&window.IecNativeP086.start({
       frame:frame,key:state.key,url:parsed.origin+parsed.pathname,nonce:state.nonce,
       current:()=>state.generation===generation,
-      fallback:()=>navigateP082(value,true,descriptor)
+      fallback:resumeOnly=>navigateP082(value,!resumeOnly,descriptor,true)
     })){eventP082('loading');return;}
     const initialTicketP085=ordinary&&!forceLegacy&&window.IecEntryCardP085?Promise.resolve().then(()=>storage().readTicket(state.key,()=>state.generation===generation)):null;
     if(initialTicketP085)initialTicketP085.catch(()=>{});

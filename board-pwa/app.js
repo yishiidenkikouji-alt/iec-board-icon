@@ -5,7 +5,7 @@
   'use strict';
   const APP='iec-board-badge', PROTOCOL=1;
   const URL_KEY='iec.board.pwa.gasUrl.v1';
-  const VERSION='2026.12.04-D22';
+  const VERSION='2026.12.06-D23';
   const ENTRY=new URL('./',window.location.href);
   const NOTIFY_KEY='iec.board.pwa.notifications:'+ENTRY.pathname;
   const NOTIFY_TAG=APP+':'+ENTRY.pathname+':snapshot';
@@ -116,8 +116,9 @@
   }
   function notice(text){state.notice=String(text||'');el('actionStatus').textContent=state.notice;}
 
-  let versionCheckBusy=false,lastVersionCheck=0,updateNotice=null;
+  let versionCheckBusy=false,lastVersionCheck=0,updateNotice=null,entryUpdateChecksReady=false;
   function renderUpdateNotice(){
+    if(!updateNotice&&!state.updateAvailable)return;
     if(!updateNotice){
       const wrap=document.createElement('div');
       wrap.id='entryUpdateNoticeD21';
@@ -165,7 +166,7 @@
     window.location.assign(next.href);
   }
   async function checkForEntryUpdate(){
-    if(versionCheckBusy||navigator.onLine===false||Date.now()-lastVersionCheck<60000)return;
+    if(!entryUpdateChecksReady||versionCheckBusy||navigator.onLine===false||Date.now()-lastVersionCheck<60000)return;
     versionCheckBusy=true;
     lastVersionCheck=Date.now();
     state.versionCheck='確認中';
@@ -487,8 +488,18 @@
     if(url)configureFrame(url);
     else {el('startStatus').textContent='接続先の /exec URLを「接続先設定」で登録してください。';render();}
   }
+  function startUpdateChecks(){
+    if(entryUpdateChecksReady)return;
+    entryUpdateChecksReady=true;
+    clearTimeout(updateCheckTimer);
+    void checkForEntryUpdate();
+  }
+  // Old or offline frames may never signal ready. Still check for an update.
+  const updateCheckTimer=setTimeout(startUpdateChecks,10000);
+  window.addEventListener('iec-entry-navigationP082',event=>{
+    if(event.detail?.phase==='ready')startUpdateChecks();
+  });
   void startConnectionD3();
-  void checkForEntryUpdate();
   void registerWorker();
   setInterval(checkForEntryUpdate,10*60*1000);
 })();

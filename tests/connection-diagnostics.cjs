@@ -60,7 +60,10 @@ async function main(){
  // Diagnostics missing / broken cannot block normal authentication.
  e=env(new Map([[URL_KEY,url],[key,stored]]));delete e.ctx.IecConnectionDiagnosticsD1;e.run('entry-session.js');e.frame.src=url;nonce=new URL(e.frame.src).searchParams.get('iec_resume_nonce');await e.message({...base,nonce,type:'hello'});assert.equal(e.replies.at(-1).d.ticket,ticket);
  e=env(new Map([[URL_KEY,url],[key,stored]]));e.ctx.IecConnectionDiagnosticsD1={session(){throw Error('broken UI');}};e.run('entry-session.js');e.frame.src=url;nonce=new URL(e.frame.src).searchParams.get('iec_resume_nonce');await e.message({...base,nonce,type:'hello'});assert.equal(e.replies.at(-1).d.ticket,ticket);
- const html=fs.readFileSync(dir+'index.html','utf8'),sw=fs.readFileSync(dir+'sw.js','utf8');assert.ok(html.includes('entry-startup-d20.js'));const bundle=fs.readFileSync(dir+'entry-startup-d20.js','utf8');assert.ok(bundle.indexOf('/* connection-diagnostics.js */')<bundle.indexOf('/* entry-session.js */'));assert.ok(sw.includes("'./connection-diagnostics.js'"));assert.ok(sw.includes('v64-entry-d20'));
+ const html=fs.readFileSync(dir+'index.html','utf8'),sw=fs.readFileSync(dir+'sw.js','utf8');
+ const asset=html.match(/src="\.\/(entry-startup-d\d+\.js)"/)[1],bundle=fs.readFileSync(dir+asset,'utf8');
+ assert.ok(bundle.indexOf('/* connection-diagnostics.js */')<bundle.indexOf('/* entry-session.js */'));
+ assert.ok(sw.includes("'./connection-diagnostics.js'"));assert.ok(sw.includes("'./"+asset+"'"));
  
  // The compact-header diagnostic control reserves space outside the iframe;
  // the ordinary visible header already has its own diagnostic button.

@@ -3,13 +3,13 @@ const fs=require('node:fs'),vm=require('node:vm');
 const root='https://yishiidenkikouji-alt.github.io/iec-board-icon/board-pwa/';
 const dir=__dirname+'/../board-pwa/';
 function worker({failInstall=false}={}){
- const events={},stored=new Map(),requests=[],deleted=[];let skipped=0,claimed=0;
+ const events={},stored=new Map(),requests=[],deleted=[],network=[];let skipped=0,claimed=0;
  const cache={
   async addAll(values){for(const r of values){requests.push(r);if(failInstall)throw Error('offline');stored.set(r.url,new Response(r.cache==='reload'?'new-public-file':'old-http-cache'));}},
   async match(url){return stored.get(url)?.clone();},async put(url,value){stored.set(url,value);}
  };
  const ctx={URL,Request,Response,Promise,Map,Date,Number,Array,
-  fetch:async()=>{throw Error('offline');},
+  fetch:async request=>{network.push(request.url);throw Error('offline');},
   caches:{open:async()=>cache,keys:async()=>[],delete:async key=>deleted.push(key)},
   self:{location:{href:root+'sw.js'},addEventListener:(name,fn)=>events[name]=fn,
    skipWaiting:async()=>{skipped++;},clients:{claim:async()=>{claimed++;}}}
@@ -17,7 +17,7 @@ function worker({failInstall=false}={}){
  vm.runInNewContext(fs.readFileSync(dir+'sw.js','utf8'),ctx);
  function install(){let done;events.install({waitUntil:p=>done=p});return done;}
  function fetch(url){let response,done;events.fetch({request:new Request(url),respondWith:p=>response=p,waitUntil:p=>done=p});return {response,done};}
- return {install,fetch,stored,requests,deleted,status:()=>({skipped,claimed})};
+ return {install,fetch,stored,requests,deleted,network,status:()=>({skipped,claimed})};
 }
 test('a new worker populates its shell from fresh HTTP responses, including the versioned entry',async()=>{
  const w=worker();await w.install();assert.equal(w.status().skipped,1);
@@ -31,6 +31,10 @@ test('a new worker populates its shell from fresh HTTP responses, including the 
  // distinct resource requested by the new index, even with an older cached copy.
  w.stored.set(root+'entry-startup.js',new Response('old-entry-bundle'));
  const result=w.fetch(bundleUrl);assert.equal(await (await result.response).text(),'new-public-file');await result.done;
+ assert.deepEqual(w.network,[]);
+ const configUrl=root+'config.js',config=w.fetch(configUrl);await config.response;await config.done;
+ assert.deepEqual(w.network,[configUrl]);
+ w.stored.delete(bundleUrl);await w.fetch(bundleUrl).response;assert.deepEqual(w.network,[configUrl,bundleUrl]);
  assert.equal(fs.readFileSync(dir+match[1],'utf8'),fs.readFileSync(dir+'entry-startup.js','utf8'));
 });
 test('failed installation cannot activate an incomplete shell or remove existing caches',async()=>{

@@ -3,10 +3,10 @@ const {fixture,settle}=require('./helpers/native-fixture.cjs');
 const args=['id','user','',false,true],context={id:'id',user:'user',token:''};
 const consume=h=>h.w.IecNativeHost.call(h.frame.contentWindow,'getHomeBoard123',args,context);
 function deferred(){let resolve;const promise=new Promise(r=>resolve=r);return {promise,resolve};}
-test('restored startup sends the live card while bootstrap is still pending, consumes once and refreshes normally',async()=>{
+test('restored startup waits for the authorized view, then consumes one live card and refreshes normally',async()=>{
  const boot=deferred(),card=deferred(),h=fixture({capability:true,supported:true,bootstrapDelay:boot.promise,cardDelay:card.promise});
- try{h.start();await settle();assert.deepEqual(h.calls.map(c=>c.body.op).sort(),['bootstrap','startupCard']);assert.equal(h.frame.srcdoc,'');
-  boot.resolve();await settle();assert(h.frame.srcdoc.includes('REAL_APP'));let complete=false;const result=consume(h).then(r=>{complete=true;return r;});await settle();assert.equal(complete,false);
+ try{h.start();await settle();assert.deepEqual(h.calls.map(c=>c.body.op),['bootstrap']);assert.equal(h.frame.srcdoc,'');
+  boot.resolve();await settle();assert.deepEqual(h.calls.map(c=>c.body.op),['bootstrap','startupCard']);assert(h.frame.srcdoc.includes('REAL_APP'));let complete=false;const result=consume(h).then(r=>{complete=true;return r;});await settle();assert.equal(complete,false);
   card.resolve();assert.equal((await result).data[0].place,'current-place');assert.equal(h.calls.filter(c=>c.body.op==='rpc').length,0);
   await consume(h);assert.equal(h.calls.filter(c=>c.body.op==='rpc').length,1);
   const diag=h.w.IecNativeP086.diagnostics();assert.equal(diag.operationReadyP086.cardRequestP086.state,'complete');assert.equal(diag.operationReadyP086.gasCalls,2);

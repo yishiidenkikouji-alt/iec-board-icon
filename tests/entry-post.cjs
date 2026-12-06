@@ -16,6 +16,17 @@ test('capable startup submits from the iframe document to _self, without named-t
  e.at(5100);await e.message(e.ready());await settle();assert.equal(e.replies.at(-1).d.postP082.waitMs,5000);assert.equal(e.replies.at(-1).d.postP082.submitted,true);assert.equal(e.replies.at(-1).d.ticket,ticket);assert(![...e.timers.values()].some(x=>x.ms===25000));
 
 });
+test('returning-session fallback uses the registered GAS startup once, also when POST is unavailable',async()=>{
+ for(const supported of [true,false]){
+  const e=make({cap:supported});let attempts=0,fallback;
+  e.ctx.IecNativeP086={cancel(){},start(o){attempts++;fallback=o.fallback;return true;}};
+  e.frame.src=url;await settle();assert.equal(e.forms.length,0);
+  fallback(true);await settle();
+  assert.equal(attempts,1);assert.equal(e.forms.length,supported?1:0);
+  if(supported){assert.equal(e.forms[0].fields.ticket,ticket);assert.equal(e.forms[0].fields.revision,revision);}
+  assert.equal(new URL(e.frame.src).origin,'https://script.google.com');assert.equal(e.map.get(key),stored);
+ }
+});
 test('old entry, missing ticket, special URLs and hidden startup use normal GET',async()=>{
  for(const mode of ['old','empty','special','hidden']){const e=make({cap:mode!=='old'});if(mode==='empty')e.map.delete(key);if(mode==='hidden')e.ctx.document.hidden=true;e.frame.src=mode==='special'?url+'?mode=signage':url;await settle();assert.equal(e.forms.length,0);assert.equal(new URL(e.frame.src).origin,'https://script.google.com');}
 });
