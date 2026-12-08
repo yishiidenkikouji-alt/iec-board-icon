@@ -77,7 +77,7 @@
   try{await transport.request('unsubscribe');note('この端末の通知を停止しました。');}catch(e){note('端末の通知は停止しました。サーバーの停止確認は、接続後にもう一度押してください。');}
  });
  window.addEventListener('iec-push-settings139',()=>{status();void refresh();});
- window.addEventListener('iec-push-ready139',autoRefresh);
+ window.addEventListener('iec-push-ready139',function(){setTimeout(autoRefresh,30000);});
  document.addEventListener('visibilitychange',autoRefresh);
  window.addEventListener('iec-push-reset139',()=>{epoch++;info=null;checked=false;failures=0;retryAfter=0;status();if(!reason())void localChannel('').catch(()=>{});});
  navigator.serviceWorker&&navigator.serviceWorker.addEventListener('message',event=>{if(event.data&&event.data.type==='push-open139'){if(transport.openNotice)transport.openNotice(event.data.routeP015);else transport.refresh();}});
