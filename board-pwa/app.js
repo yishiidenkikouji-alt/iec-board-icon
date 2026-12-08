@@ -478,11 +478,21 @@
   }
   if(window.top!==window){el('startStatus').textContent='この入口は直接開いてください。';render();return;}
   let saved='';try{saved=localStorage.getItem(URL_KEY)||'';state.notifyEnabled=localStorage.getItem(NOTIFY_KEY)==='1';}catch(e){}
+  const configuredUrl=normaliseUrl((window.IEC_PWA_CONFIG||{}).gasUrl);
+  const legacyUrl='https://script.google.com/macros/s/AKfycbyDl12j_i0NvCN45tSVgM0ngzAWE73hpuz69Mm9MMRQT_gZkrNJXgJNlGqAee-YG_7c/exec';
+  function migrateLegacyUrl(value){
+    const normalized=normaliseUrl(value);
+    if(configuredUrl&&normalized===legacyUrl){
+      try{localStorage.setItem(URL_KEY,configuredUrl);}catch(ignore){}
+      return configuredUrl;
+    }
+    return normalized;
+  }
   async function startConnectionD3(){
     const generation=connectionGenerationD3;
     launchTimingD4('connection-start');
-    let url=normaliseUrl(saved)||normaliseUrl((window.IEC_PWA_CONFIG||{}).gasUrl);
-    try{if(window.IecDeviceStorageD3)url=await window.IecDeviceStorageD3.connection();}catch(ignore){}
+    let url=migrateLegacyUrl(saved)||configuredUrl;
+    try{if(window.IecDeviceStorageD3)url=migrateLegacyUrl(await window.IecDeviceStorageD3.connection())||url;}catch(ignore){}
     if(generation!==connectionGenerationD3)return;
     launchTimingD4('connection-ready');
     if(url)configureFrame(url);
