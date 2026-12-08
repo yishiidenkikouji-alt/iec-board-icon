@@ -5,11 +5,11 @@
  * 画面の「接続先設定」で保存した接続先がある場合は、そちらを優先します。
  */
 window.IEC_PWA_CONFIG = Object.freeze({
-  gasUrl: 'https://script.google.com/macros/s/AKfycbyDl12j_i0NvCN45tSVgM0ngzAWE73hpuz69Mm9MMRQT_gZkrNJXgJNlGqAee-YG_7c/exec',
+  gasUrl: 'https://script.google.com/macros/s/AKfycbzflqkTn8WPNXIbi7hRDZ-JYe8r6AiiPm-NjlqgtVhDXyiqdUkcFeXAOxXKczWwQ32z/exec',
   nativeP086: false, // Older entry bundles must continue using the normal startup.
   nativeP086OptIn: false, // Do not enroll devices from the entry screen.
   nativeP086ResumeOnly: true, // Try only a previously used, currently authorized session.
-  version: '2026.12.06-D23'
+  version: '2026.12.08-r17-pwa-migrate'
 });
 
 
