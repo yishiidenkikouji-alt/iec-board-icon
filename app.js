@@ -233,7 +233,11 @@
   }
   if(window.top!==window){el('startStatus').textContent='この入口は直接開いてください。';render();return;}
   let saved='';try{saved=localStorage.getItem(URL_KEY)||'';}catch(e){}
-  const url=normaliseUrl(saved)||normaliseUrl((window.IEC_PWA_CONFIG||{}).gasUrl);
+  const configuredUrl=normaliseUrl((window.IEC_PWA_CONFIG||{}).gasUrl);
+  const savedUrl=normaliseUrl(saved);
+  const legacyUrl='https://script.google.com/macros/s/AKfycbyDl12j_i0NvCN45tSVgM0ngzAWE73hpuz69Mm9MMRQT_gZkrNJXgJNlGqAee-YG_7c/exec';
+  const url=(configuredUrl&&(!savedUrl||savedUrl===legacyUrl))?configuredUrl:(savedUrl||configuredUrl);
+  if(configuredUrl&&savedUrl===legacyUrl){try{localStorage.setItem(URL_KEY,configuredUrl);}catch(e){}}
   if(url)configureFrame(url);
   else {el('startStatus').textContent='接続先の /exec URLを「接続先設定」で登録してください。バッジ単独の実機試験は、接続前でも実行できます。';render();}
   void registerWorker();
