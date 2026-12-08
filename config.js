@@ -4,6 +4,6 @@
  * 空欄でも、画面の「接続先設定」から端末内だけに保存して試験できます。
  */
 window.IEC_PWA_CONFIG = Object.freeze({
-  gasUrl: '',
-  version: '2026.09.24-r16-pwa1'
+  gasUrl: 'https://script.google.com/macros/s/AKfycbzflqkTn8WPNXIbi7hRDZ-JYe8r6AiiPm-NjlqgtVhDXyiqdUkcFeXAOxXKczWwQ32z/exec',
+  version: '2026.12.08-r17-pwa-migrate'
 });
