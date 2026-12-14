@@ -901,8 +901,14 @@ function watchStandalonePersonalReturn(frame, host, key) {
   'use strict';
   const APP='iec-board-badge', PROTOCOL=1;
   const URL_KEY='iec.board.pwa.gasUrl.v1';
-  const VERSION='2026.12.14-D23-R1';
+  const VERSION='2026.12.14-D23-R3';
   const ENTRY=new URL('./',window.location.href);
+  // The update navigation is one-shot. Later reopens use the fast cached entry.
+  const openedUrl=new URL(window.location.href);
+  if(openedUrl.searchParams.has('iec_update')){
+    openedUrl.searchParams.delete('iec_update');
+    history.replaceState(history.state,'',openedUrl.href);
+  }
   const NOTIFY_KEY='iec.board.pwa.notifications:'+ENTRY.pathname;
   const NOTIFY_TAG=APP+':'+ENTRY.pathname+':snapshot';
   const el=id=>document.getElementById(id);
@@ -1014,7 +1020,10 @@ function watchStandalonePersonalReturn(frame, host, key) {
 
   let versionCheckBusy=false,lastVersionCheck=0,updateNotice=null,entryUpdateChecksReady=false;
   function renderUpdateNotice(){
-    if(!updateNotice&&!state.updateAvailable)return;
+    if(!state.updateAvailable){
+      if(updateNotice){updateNotice.remove();updateNotice=null;}
+      return;
+    }
     if(!updateNotice){
       const wrap=document.createElement('div');
       wrap.id='entryUpdateNoticeD21';
@@ -1073,7 +1082,7 @@ function watchStandalonePersonalReturn(frame, host, key) {
       if(!response.ok)throw new Error('version');
       const data=await response.json();
       if(data&&typeof data.version==='string'&&/^[0-9]{4}\.[0-9]{2}\.[0-9]{2}-[A-Za-z0-9._-]+$/.test(data.version)){
-        state.updateAvailable=data.version!==VERSION;
+        state.updateAvailable=data.version.localeCompare(VERSION,'en',{numeric:true})>0;
         state.updateVersion=state.updateAvailable?data.version:'';
         state.versionCheck=state.updateAvailable?'新しい入口版あり':'最新';
       }

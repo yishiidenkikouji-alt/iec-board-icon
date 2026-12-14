@@ -5,8 +5,8 @@
 'use strict';
 const ROOT=new URL('./',self.location.href);
 const PREFIX='iec-board-pwa-shell:'+ROOT.pathname+':';
-const CACHE=PREFIX+'v76-entry-d23-return-metrics';
-const FILES=['./','./index.html','./styles.css','./config.js','./entry-startup-d23-r2.js','./entry-native-p086.js','./entry-startup.js','./connection-diagnostics.js','./entry-session.js','./app.js','./push139.js','./settings-menu.js','./manifest.webmanifest','./version.json'];
+const CACHE=PREFIX+'v77-entry-update-version';
+const FILES=['./','./index.html','./styles.css','./config.js','./entry-startup-d23-r3.js','./entry-native-p086.js','./entry-startup.js','./connection-diagnostics.js','./entry-session.js','./app.js','./push139.js','./settings-menu.js','./manifest.webmanifest','./version.json'];
 const PUBLIC_URLS=FILES.map(path=>new URL(path,ROOT).href);
 self.addEventListener('install',event=>{
   // Do not populate a new shell cache from still-fresh older HTTP responses.
@@ -33,8 +33,15 @@ self.addEventListener('fetch',event=>{
   });
   const cached=caches.open(CACHE).then(cache=>cache.match(plain)).catch(()=>null);
   // Every release that changes the startup program publishes a new filename.
-  if(plain===new URL('./entry-startup-d23-r2.js',ROOT).href){
+  if(plain===new URL('./entry-startup-d23-r3.js',ROOT).href){
     event.respondWith(cached.then(saved=>saved||refresh()).catch(()=>Response.error()));
+    return;
+  }
+  // An explicit update or version check needs the network result from this request.
+  const explicitUpdate=event.request.mode==='navigate' && url.searchParams.has('iec_update');
+  if(explicitUpdate || plain===new URL('./version.json',ROOT).href){
+    event.respondWith(refresh().then(async response=>response.ok ? response : (await cached)||response)
+      .catch(async()=> (await cached)||Response.error()));
     return;
   }
   const update=refresh();
