@@ -194,6 +194,36 @@
  'use strict';
 // The verified Firebase screen lives in an iframe owned by the installed app.
 // Its DOM can be covered before suspension. A fresh Google document replaces it.
+function readNativeReturn(key) {
+  try { return JSON.parse(sessionStorage.getItem(key + ':measurement')); } catch { return null; }
+}
+function writeNativeReturn(key, observation) {
+  try { sessionStorage.setItem(key + ':measurement', JSON.stringify(observation)); } catch {}
+}
+function takePersonalReturn(entryKey) {
+  const key = 'iec.entry.personal-return:' + entryKey;
+  const value = readNativeReturn(key);
+  if (!value) return null;
+  try { sessionStorage.removeItem(key + ':measurement'); } catch {}
+  if (!value.returnedAt) {
+    value.returnedAt = Math.round(performance.timeOrigin);
+    value.basis = 'reload';
+  }
+  return value;
+}
+function countHiddenCardRequest(entryKey, body) {
+  const args = body.args || [];
+  const card = body.op === 'startupCard' || (body.op === 'rpc' && (
+    (body.method === 'getHomeBoard123' && args[3] === false && args[4] === true) ||
+    (body.method === 'getHomeBoardChanges123' && args[3] === false && args[6] === true) ||
+    (['getHomeResumeP010','getHomeStartupP010'].includes(body.method) && args.at(-1) === true)));
+  if (!card) return;
+  const key = 'iec.entry.personal-return:' + entryKey;
+  const value = readNativeReturn(key);
+  if (!value || value.returnedAt) return;
+  value.backgroundChecks++;
+  writeNativeReturn(key, value);
+}
 function watchStandalonePersonalReturn(frame, host, key) {
   const listeners = new AbortController();
   const options = {signal:listeners.signal};
@@ -204,6 +234,7 @@ function watchStandalonePersonalReturn(frame, host, key) {
     const card = doc?.querySelector('#homeSelf126 .board-card');
     if (!card?.getClientRects().length || doc.querySelector('#modalRoot .modal, dialog[open]')) return;
     away = true;
+    writeNativeReturn(key, {leftAt:Date.now(), returnedAt:null, basis:null, backgroundChecks:0});
     // The document stays covered even if a request finishes before replacement.
     doc.documentElement.style.setProperty('display','none','important');
     doc.documentElement.inert = true;
@@ -213,6 +244,12 @@ function watchStandalonePersonalReturn(frame, host, key) {
   function enter() {
     if (!away || document.hidden || !host.matches(frame.contentWindow)) return;
     away = false;
+    const value = readNativeReturn(key);
+    if (value) {
+      value.returnedAt = Date.now();
+      value.basis = 'visible';
+      writeNativeReturn(key, value);
+    }
     host.normalEntry();
   }
   document.addEventListener('visibilitychange', () => document.hidden ? leave() : enter(), options);
@@ -363,6 +400,7 @@ function watchStandalonePersonalReturn(frame, host, key) {
    if(resumeOnly&&body.op==='bootstrap')s.resumeRequest=controller;
    try{
     const fetchStarted=performance.now();timing.beforeFetchMs=Math.round(fetchStarted-begun);
+    countHiddenCardRequest(o.key,body);
     const response=await fetch(diagnostic&&diagnostic.probe?LOAD_API:API,{method:'POST',headers,body:JSON.stringify(body),cache:'no-store',credentials:'omit',signal:controller.signal});
     const headersAt=performance.now();timing.headersMs=Math.round(headersAt-fetchStarted);
     const data=await response.json();timing.bodyMs=Math.round(performance.now()-headersAt);timing.totalMs=Math.round(performance.now()-begun);
@@ -506,7 +544,7 @@ function watchStandalonePersonalReturn(frame, host, key) {
   if(resumeOnly)s.resumeTimer=setTimeout(failBeforeStart,4000);
   void launch().catch(failBeforeStart);return true;
  }
- window.IecNativeP086=Object.freeze({start,cancel,selected,choose,diagnostics:currentDiagnostics,measureConcurrentReads,active:()=>!!(active&&active.attached&&!active.cancelled)});
+ window.IecNativeP086=Object.freeze({start,cancel,selected,choose,takePersonalReturn,diagnostics:currentDiagnostics,measureConcurrentReads,active:()=>!!(active&&active.attached&&!active.cancelled)});
 })();
 
 
@@ -819,7 +857,7 @@ function watchStandalonePersonalReturn(frame, host, key) {
       const c=context();
       enqueue(async function(){
         if(!c.current())return;
-        try{const saved=await storage().readTicket(c.key,c.current);if(!c.current())return;diagnostic(saved.ticket?'sent':'empty');launch('ticket-ready');let startupTimingD5=null;try{const diag=window.IecConnectionDiagnosticsD1;if(diag&&diag.timingForApp)startupTimingD5=diag.timingForApp();}catch(ignore){}reply(c,'ready',{revision:saved.revision,ticket:saved.ticket,version:VERSION,startupTimingD5:startupTimingD5,postP082:proofP082()});setStatus(saved.ticket?'端末保持 D15：保存した利用者をGASで検証中…':'端末保持 D15：未保存（GASで本人を登録後に保存します）');}
+        try{const saved=await storage().readTicket(c.key,c.current);if(!c.current())return;diagnostic(saved.ticket?'sent':'empty');launch('ticket-ready');let startupTimingD5=null;try{const diag=window.IecConnectionDiagnosticsD1;if(diag&&diag.timingForApp)startupTimingD5=diag.timingForApp();}catch(ignore){}reply(c,'ready',{revision:saved.revision,ticket:saved.ticket,version:VERSION,startupTimingD5:startupTimingD5,postP082:proofP082(),nativeCardReturn:window.IecNativeP086?.takePersonalReturn?.(c.key) || null});setStatus(saved.ticket?'端末保持 D15：保存した利用者をGASで検証中…':'端末保持 D15：未保存（GASで本人を登録後に保存します）');}
         catch(e){if(!c.current())return;diagnostic('readError');reply(c,'ready',{revision:'',ticket:'',version:VERSION,error:'端末内の保存情報を読み取れません。情報は消していません。アプリを開き直してください。'});setStatus('端末保持 D15：保存情報を読み取れません（未登録には戻していません）');}
       });
       return;
