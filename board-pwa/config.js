@@ -9,7 +9,7 @@ window.IEC_PWA_CONFIG = Object.freeze({
   nativeP086: false, // Older entry bundles must continue using the normal startup.
   nativeP086OptIn: false, // Do not enroll devices from the entry screen.
   nativeP086ResumeOnly: true, // Try only a previously used, currently authorized session.
-  version: '2026.12.14-D23-R3'
+  version: '2026.12.14-D23-R4'
 });
 
 

@@ -229,7 +229,23 @@
     deliveryRequestP083=deliveryP083?'assets':'inline';
     if(deliveryP083){parsed.searchParams.set('iec_delivery','P083');target=parsed.href;preloadDeliveryP083();}
     if(forceLegacy||deliveryFallbackP083){parsed.searchParams.set('iec_delivery','inline');target=parsed.href;}
-    if(forceLegacy||!ordinary||!capabilityP082()){descriptor.set.call(frame,target);return;}
+    if(forceLegacy||!ordinary||!capabilityP082()){
+ if(ordinary && !deliveryP083 && !deliveryFallbackP083 && !skipNative && personalHome && !window.IecPendingNoticeP015){
+  const storeKey="iec.static.ok.1:"+state.key;
+  let tag="";try{tag=localStorage.getItem(storeKey)||"";}catch{}
+  if(tag==="off"){descriptor.set.call(frame,target);return;}
+  const compact=/^[0-9a-f]{64}$/.test(tag);
+  parsed.searchParams.set("iec_talk_shell",compact?tag:"seed");target=parsed.href;
+  const listen=event=>{
+   if(generation!==state.generation){window.removeEventListener("message",listen);return;}
+   const d=event.data;if(!d||d.app!=="iec-static-talk-1"||!state.nonce||d.nonce!==state.nonce||!allowedOrigin(event.origin)||!belongs(event.source)||(state.source&&state.source!==event.source))return;
+   if(!["have","off","miss"].includes(d.type)||!/^[0-9a-f]{64}$/.test(d.sha))return;
+   window.removeEventListener("message",listen);
+   try{localStorage.setItem(storeKey,d.type==="have"?d.sha:"off");}catch{}
+   if(d.type==="miss"&&compact){const clean=new URL(parsed);clean.searchParams.delete("iec_talk_shell");clean.searchParams.set("iec_delivery","inline");frame.src=clean.href;}
+  };window.addEventListener("message",listen);
+ }descriptor.set.call(frame,target);return;
+}
     const current=()=>state.generation===generation;
     // Keep the GET path as the bounded fallback for storage failures, old deployments and blocked POSTs.
     async function start(){
