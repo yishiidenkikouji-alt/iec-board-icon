@@ -29,7 +29,7 @@ async function hello(e){
   await e.click('結果をコピー');for(const secret of [ticket,revision,url,otherUrl])assert.ok(!e.ctx.copied.includes(secret));
 
   // A fresh installation reaches the company entry without saving an identity.
-  db=database();e=client(db);e.run('config.js');assert.equal(await e.store.connection(),url);
+  db=database();e=client(db);e.run('config.js');assert.equal(await e.store.connection(),e.ctx.IEC_PWA_CONFIG.gasUrl);
   assert.equal((await hello(e)).ticket,'');assert.equal(e.map.has(key),false);
   // Save ACK is issued after committed readback, and survives a fresh context.
   await e.message({...e.base,type:'save',seq:1,requestId:'save',expectedRevision:'',ticket});
@@ -102,7 +102,7 @@ async function hello(e){
     await assert.rejects(e.store.readTicket(key));assert.equal(e.map.get(key),stored);
   }
   const html=fs.readFileSync(__dirname+'/../board-pwa/index.html','utf8');
-  const asset=html.match(/src="\.\/(entry-startup-d\d+\.js)"/)[1];
+  const asset=html.match(/src="\.\/(entry-startup-d\d+(?:-r\d+)?\.js)"/)[1];
   assert.ok(html.indexOf('config.js')<html.indexOf(asset));
   const bundle=fs.readFileSync(__dirname+'/../board-pwa/'+asset,'utf8');assert.ok(bundle.indexOf('/* entry-session.js */')<bundle.indexOf('/* app.js */'));
   assert.ok(fs.readFileSync(__dirname+'/../board-pwa/sw.js','utf8').includes("'./"+asset+"'"));

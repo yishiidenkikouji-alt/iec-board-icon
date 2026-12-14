@@ -192,6 +192,34 @@
 /* Public transport code only; private application HTML is fetched after authorization. */
 (function(){
  'use strict';
+// The verified Firebase screen lives in an iframe owned by the installed app.
+// Its DOM can be covered before suspension. A fresh Google document replaces it.
+function watchStandalonePersonalReturn(frame, host, key) {
+  const listeners = new AbortController();
+  const options = {signal:listeners.signal};
+  let away = false;
+  function leave() {
+    if (away || !host.matches(frame.contentWindow)) return;
+    const doc = frame.contentDocument;
+    const card = doc?.querySelector('#homeSelf126 .board-card');
+    if (!card?.getClientRects().length || doc.querySelector('#modalRoot .modal, dialog[open]')) return;
+    away = true;
+    // The document stays covered even if a request finishes before replacement.
+    doc.documentElement.style.setProperty('display','none','important');
+    doc.documentElement.inert = true;
+    doc.querySelector('#homeSelf126').replaceChildren();
+    try { sessionStorage.setItem(key, '1'); } catch {}
+  }
+  function enter() {
+    if (!away || document.hidden || !host.matches(frame.contentWindow)) return;
+    away = false;
+    host.normalEntry();
+  }
+  document.addEventListener('visibilitychange', () => document.hidden ? leave() : enter(), options);
+  window.addEventListener('pagehide', leave, options);
+  window.addEventListener('pageshow', enter, options);
+  return listeners;
+}
  const API='https://asia-northeast1-ishii-board-trial-p003.cloudfunctions.net/businessAppP086';
  const LOAD_API=API+'?p086_load_check=1';
  const TRANSPORT_TIMINGS=["cloudAuthMs","cloudTokenMs","cloudGrantMs","cloudGateMs","cloudReserveMs","cloudRecheckMs","upstreamMs","cloudTotalMs","gasRequestMs","gasDispatchMs","upstreamPostMs","upstreamRedirectMs","gasParseMs","gasSecretMs","gasVerifyMs","gasConfigMs","gasLockWaitMs","gasNonceMs","gasLockReleaseMs","gasPayloadMs","gasBeforeDispatchMs","resumeMs","gateMs","rpcMs"];
@@ -293,7 +321,7 @@
   });
   return sdkPromise;
  }
- function cancel(){if(active){active.cancelled=true;clearInterval(active.check);clearTimeout(active.resumeTimer);active.resumeRequest?.abort();active=null;}window.IecNativeHost=null;}
+ function cancel(){if(active){active.cancelled=true;active.personalReturn?.abort();clearInterval(active.check);clearTimeout(active.resumeTimer);active.resumeRequest?.abort();active=null;}window.IecNativeHost=null;}
  function scriptJson(x){return JSON.stringify(x).replace(/[<>&\u2028\u2029]/g,c=>'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));}
  function start(o){
   const config=window.IEC_PWA_CONFIG||{};
@@ -465,6 +493,9 @@
     report:()=>({...s.metrics,gasCalls:s.gasCalls}),invalidate,
     normalEntry:()=>{if(!current())return;cancel();o.frame.removeAttribute('srcdoc');o.fallback();}};
    window.IecNativeHost=Object.freeze(host);s.attached=true;
+   if (navigator.standalone === true || (/iPhone|iPad|iPod/i.test(navigator.userAgent || '') && window.matchMedia?.('(display-mode: standalone)')?.matches === true)) {
+     s.personalReturn = watchStandalonePersonalReturn(o.frame,host,'iec.entry.personal-return:'+o.key);
+   }
    const bootstrap={nonce:o.nonce,boardUrl:GAS,serverReleaseP017:'2026.11.12-r253-P014-P84',talkP012:true,initialP010:true,initialCardP074:false,confirmationSendVersion:134,nativeP086:true};
    o.frame.srcdoc=result.html.replace('<script type="application/json" id="deviceResumeBootstrap">{}</script>',()=>'<script type="application/json" id="deviceResumeBootstrap">'+scriptJson(bootstrap)+'</script>');
    s.metrics.privateHtmlMs=Math.round(performance.now());
@@ -686,11 +717,21 @@
     let target=prepare(value);const generation=state.generation;let parsed;
     try{parsed=new URL(target);}catch(ignore){descriptor.set.call(frame,target);return;}
     const ordinary=state.nonce&&Array.from(parsed.searchParams.keys()).every(k=>k==='iec_resume_nonce');
+    const personalHome = ordinary && (navigator.standalone === true || (/iPhone|iPad|iPod/i.test(navigator.userAgent || '') && window.matchMedia?.('(display-mode: standalone)')?.matches === true)) && window.IecEntryStartViewP082?.() === 'personal';
+    if (personalHome) {
+      try {
+        const key = 'iec.entry.personal-return:' + state.key;
+        if (sessionStorage.getItem(key) === '1' || performance.getEntriesByType?.('navigation')?.[0]?.type === 'reload') forceLegacy = true;
+        sessionStorage.removeItem(key);
+      } catch {}
+    }
     if(ordinary&&!forceLegacy&&!skipNative&&window.IecNativeP086&&window.IecNativeP086.start({
       frame:frame,key:state.key,url:parsed.origin+parsed.pathname,nonce:state.nonce,
       current:()=>state.generation===generation,
       fallback:resumeOnly=>{resumeFallbackP082=resumeOnly===true;navigateP082(value,!resumeOnly,descriptor,true);}
     })){eventP082('loading');return;}
+    // The ordinary signed GET can be reloaded by iOS without resubmitting a form.
+    if (personalHome) forceLegacy = true;
     const initialTicketP085=ordinary&&!forceLegacy&&window.IecEntryCardP085?Promise.resolve().then(()=>storage().readTicket(state.key,()=>state.generation===generation)):null;
     if(initialTicketP085)initialTicketP085.catch(()=>{});
     if(window.IecEntryCardP085){
@@ -822,7 +863,7 @@
   'use strict';
   const APP='iec-board-badge', PROTOCOL=1;
   const URL_KEY='iec.board.pwa.gasUrl.v1';
-  const VERSION='2026.12.06-D23';
+  const VERSION='2026.12.14-D23-R1';
   const ENTRY=new URL('./',window.location.href);
   const NOTIFY_KEY='iec.board.pwa.notifications:'+ENTRY.pathname;
   const NOTIFY_TAG=APP+':'+ENTRY.pathname+':snapshot';
@@ -1295,11 +1336,28 @@
   }
   if(window.top!==window){el('startStatus').textContent='この入口は直接開いてください。';render();return;}
   let saved='';try{saved=localStorage.getItem(URL_KEY)||'';state.notifyEnabled=localStorage.getItem(NOTIFY_KEY)==='1';}catch(e){}
+  // The standalone app.js migration predates this bundle. Installed bundles keep their saved entrance.
+  const migrateDirectEntry = document.currentScript?.src?.split('?')[0].endsWith('/app.js') === true;
+  const configuredUrl=normaliseUrl((window.IEC_PWA_CONFIG||{}).gasUrl);
+  const legacyUrl='https://script.google.com/macros/s/AKfycbyDl12j_i0NvCN45tSVgM0ngzAWE73hpuz69Mm9MMRQT_gZkrNJXgJNlGqAee-YG_7c/exec';
+  function migrateLegacyUrl(value){
+    const normalized=normaliseUrl(value);
+    if(migrateDirectEntry&&configuredUrl&&normalized===legacyUrl){
+      try{localStorage.setItem(URL_KEY,configuredUrl);}catch(ignore){}
+      return configuredUrl;
+    }
+    return normalized;
+  }
   async function startConnectionD3(){
     const generation=connectionGenerationD3;
     launchTimingD4('connection-start');
-    let url=normaliseUrl(saved)||normaliseUrl((window.IEC_PWA_CONFIG||{}).gasUrl);
-    try{if(window.IecDeviceStorageD3)url=await window.IecDeviceStorageD3.connection();}catch(ignore){}
+    let url=migrateLegacyUrl(saved)||configuredUrl;
+    try {
+      if(window.IecDeviceStorageD3){
+        const storedUrl=await window.IecDeviceStorageD3.connection();
+        url=migrateDirectEntry ? migrateLegacyUrl(storedUrl)||url : storedUrl;
+      }
+    } catch(ignore){}
     if(generation!==connectionGenerationD3)return;
     launchTimingD4('connection-ready');
     if(url)configureFrame(url);
@@ -1320,9 +1378,3 @@
   void registerWorker();
   setInterval(checkForEntryUpdate,10*60*1000);
 })();
-
-
-
-
-
-

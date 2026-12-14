@@ -5,7 +5,7 @@
   'use strict';
   const APP='iec-board-badge', PROTOCOL=1;
   const URL_KEY='iec.board.pwa.gasUrl.v1';
-  const VERSION='2026.12.06-D23';
+  const VERSION='2026.12.14-D23-R1';
   const ENTRY=new URL('./',window.location.href);
   const NOTIFY_KEY='iec.board.pwa.notifications:'+ENTRY.pathname;
   const NOTIFY_TAG=APP+':'+ENTRY.pathname+':snapshot';
@@ -478,11 +478,13 @@
   }
   if(window.top!==window){el('startStatus').textContent='この入口は直接開いてください。';render();return;}
   let saved='';try{saved=localStorage.getItem(URL_KEY)||'';state.notifyEnabled=localStorage.getItem(NOTIFY_KEY)==='1';}catch(e){}
+  // The standalone app.js migration predates this bundle. Installed bundles keep their saved entrance.
+  const migrateDirectEntry = document.currentScript?.src?.split('?')[0].endsWith('/app.js') === true;
   const configuredUrl=normaliseUrl((window.IEC_PWA_CONFIG||{}).gasUrl);
   const legacyUrl='https://script.google.com/macros/s/AKfycbyDl12j_i0NvCN45tSVgM0ngzAWE73hpuz69Mm9MMRQT_gZkrNJXgJNlGqAee-YG_7c/exec';
   function migrateLegacyUrl(value){
     const normalized=normaliseUrl(value);
-    if(configuredUrl&&normalized===legacyUrl){
+    if(migrateDirectEntry&&configuredUrl&&normalized===legacyUrl){
       try{localStorage.setItem(URL_KEY,configuredUrl);}catch(ignore){}
       return configuredUrl;
     }
@@ -492,7 +494,12 @@
     const generation=connectionGenerationD3;
     launchTimingD4('connection-start');
     let url=migrateLegacyUrl(saved)||configuredUrl;
-    try{if(window.IecDeviceStorageD3)url=migrateLegacyUrl(await window.IecDeviceStorageD3.connection())||url;}catch(ignore){}
+    try {
+      if(window.IecDeviceStorageD3){
+        const storedUrl=await window.IecDeviceStorageD3.connection();
+        url=migrateDirectEntry ? migrateLegacyUrl(storedUrl)||url : storedUrl;
+      }
+    } catch(ignore){}
     if(generation!==connectionGenerationD3)return;
     launchTimingD4('connection-ready');
     if(url)configureFrame(url);

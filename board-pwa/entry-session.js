@@ -203,11 +203,21 @@
     let target=prepare(value);const generation=state.generation;let parsed;
     try{parsed=new URL(target);}catch(ignore){descriptor.set.call(frame,target);return;}
     const ordinary=state.nonce&&Array.from(parsed.searchParams.keys()).every(k=>k==='iec_resume_nonce');
+    const personalHome = ordinary && (navigator.standalone === true || (/iPhone|iPad|iPod/i.test(navigator.userAgent || '') && window.matchMedia?.('(display-mode: standalone)')?.matches === true)) && window.IecEntryStartViewP082?.() === 'personal';
+    if (personalHome) {
+      try {
+        const key = 'iec.entry.personal-return:' + state.key;
+        if (sessionStorage.getItem(key) === '1' || performance.getEntriesByType?.('navigation')?.[0]?.type === 'reload') forceLegacy = true;
+        sessionStorage.removeItem(key);
+      } catch {}
+    }
     if(ordinary&&!forceLegacy&&!skipNative&&window.IecNativeP086&&window.IecNativeP086.start({
       frame:frame,key:state.key,url:parsed.origin+parsed.pathname,nonce:state.nonce,
       current:()=>state.generation===generation,
       fallback:resumeOnly=>{resumeFallbackP082=resumeOnly===true;navigateP082(value,!resumeOnly,descriptor,true);}
     })){eventP082('loading');return;}
+    // The ordinary signed GET can be reloaded by iOS without resubmitting a form.
+    if (personalHome) forceLegacy = true;
     const initialTicketP085=ordinary&&!forceLegacy&&window.IecEntryCardP085?Promise.resolve().then(()=>storage().readTicket(state.key,()=>state.generation===generation)):null;
     if(initialTicketP085)initialTicketP085.catch(()=>{});
     if(window.IecEntryCardP085){

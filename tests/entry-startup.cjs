@@ -6,7 +6,7 @@ async function settle(){for(let i=0;i<30;i++)await tick();}
 function client(db,map=new Map(),bundle=false){
  const e=env(map,{skipDiagnostics:true,config:url});let clock=100;
  e.ctx.performance={now:()=>clock};e.at=ms=>clock=ms;e.ctx.indexedDB=db.api;
- e.run(bundle?'entry-startup-d23.js':'connection-diagnostics.js');if(!bundle)e.run('entry-session.js');
+ e.run(bundle?'entry-startup-d23-r1.js':'connection-diagnostics.js');if(!bundle)e.run('entry-session.js');
  e.store=e.ctx.IecDeviceStorageD3;return e;
 }
 function hello(e){return{app:'iec-device-resume-v1',nonce:new URL(e.frame.src).searchParams.get('iec_resume_nonce'),page:'d'.repeat(32),type:'hello'};}
@@ -75,8 +75,8 @@ function hello(e){return{app:'iec-device-resume-v1',nonce:new URL(e.frame.src).s
  assert.equal(e.replies.at(-1).d.startupTimingD5,undefined);
  // The additive timing field may be absent or broken without blocking restore.
  db=database();db.records.set(key,JSON.parse(stored));e=client(db,new Map([[key,stored]]));e.ctx.IecConnectionDiagnosticsD1={launch(){},session(){},storage(){},timingForApp(){throw Error('timing unavailable')}};e.frame.src=url;await e.message(hello(e));await settle();assert.equal(e.replies.at(-1).d.ticket,ticket);assert.equal(e.replies.at(-1).d.startupTimingD5,null);
- const dir=__dirname+'/../board-pwa/',html=fs.readFileSync(dir+'index.html','utf8'),bundle=fs.readFileSync(dir+'entry-startup-d23.js','utf8');
- assert(html.includes('src="./config.js"'));assert(html.includes('src="./entry-startup-d23.js"'));
+ const dir=__dirname+'/../board-pwa/',html=fs.readFileSync(dir+'index.html','utf8'),bundle=fs.readFileSync(dir+'entry-startup-d23-r1.js','utf8');
+ assert(html.includes('src="./config.js"'));assert(html.includes('src="./entry-startup-d23-r1.js"'));
  for(const name of ['connection-diagnostics.js','entry-session.js','app.js'])assert(!html.includes('src="./'+name+'"'));
  assert(!bundle.includes('IEC_PWA_CONFIG ='));assert(!bundle.includes('function doGet('));new vm.Script(bundle);
  console.log('PASS D5: routine startup uses 2 read-only / 0 write transactions; previous-card preview read removed; no redundant mirror write; migration race/tombstones and strict saves retained; production bundle starts app; validated parent-clock timing, reload/hidden handling, failed read state and redaction.');
