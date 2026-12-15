@@ -36,11 +36,29 @@
       request.onblocked=()=>finish(error('blocked'));
     }catch(e){finish(error('storage'));}
   });}
+  let firstDb1215=null,leaving1215=false;
+  window.addEventListener('pagehide',()=>{leaving1215=true;},{once:true});
+  function closeFirstDb1215(){
+    const db=firstDb1215;if(!db)return;firstDb1215=null;
+    window.removeEventListener('pagehide',closeFirstDb1215);
+    document.removeEventListener('visibilitychange',closeFirstDb1215);
+    clearTimeout(db.timer);db.handle.close();
+  }
+  function retainFirstDb1215(opened){
+    if(firstDb1215||leaving1215||!opened||opened.closed||document.hidden)return;
+    firstDb1215=opened;
+    opened.handle.onversionchange=opened.handle.onclose=()=>{opened.closed=true;closeFirstDb1215()};
+    window.addEventListener('pagehide',closeFirstDb1215,{once:true});
+    document.addEventListener('visibilitychange',closeFirstDb1215,{once:true});
+    opened.timer=setTimeout(closeFirstDb1215,6000);
+  }
   async function transaction(key,work,current,mode='readwrite'){
     const started=key===CONNECTION&&mode==="readonly"&&typeof window.iecTakeOpen1215==="function"?window.iecTakeOpen1215():null;
     const opened=started&&await started;
     if(opened?.failure)throw opened.failure;
-    const db=opened&&!opened.closed?opened.handle:await open();
+    const state=opened||firstDb1215;
+    const db=state&&!state.closed?state.handle:await open();
+    let success=false;
     try{return await new Promise((resolve,reject)=>{
       let tx,result,failure,ended=false;
       const timer=setTimeout(()=>abort(error('timeout')),2500);
@@ -51,7 +69,7 @@
         if(mode==='readonly')tx=db.transaction('records','readonly');
         else try{tx=db.transaction('records','readwrite',{durability:'strict'});}catch(e){if(e.name!=='TypeError')throw e;tx=db.transaction('records','readwrite');}
         tx.onabort=()=>finish(failure||error('storage'));tx.onerror=()=>{failure=failure||error('storage');};
-        tx.oncomplete=()=>finish(current()?null:error('navigation'));
+        tx.oncomplete=()=>{success=!ended&&current();finish(success?null:error('navigation'));};
         const store=tx.objectStore('records'),request=store.get(key);
         request.onsuccess=()=>{
           try{
@@ -65,7 +83,11 @@
           }catch(e){abort(e.code?e:error('storage'));}
         };
       }catch(e){abort(e.code?e:error('storage'));}
-    });}finally{db.close();}
+    });}finally{
+      if(success&&opened&&opened.handle===db)retainFirstDb1215(opened);
+      if(firstDb1215?.handle!==db)db.close();
+      else if(!success||key!==CONNECTION&&mode==='readwrite')closeFirstDb1215();
+    }
   }
   function hasDb(){return typeof indexedDB!=='undefined';}
   async function protect(){
@@ -104,7 +126,7 @@
       if(row){const copied=mirror(key,row);if(hasDb())diagnostic('backup',backupFailed?'migrationError':copied?(recovered?'recovered':migrated?'migrated':row.removed?'removed':'ready'):'mirrorError');if(row.ticket)void protect();}
       else if(hasDb())diagnostic('backup','empty');
       return row||{revision:'',ticket:''};
-    }catch(e){if(e.code!=='navigation')diagnostic('backup','error');throw e;}
+    }catch(e){if(e.code!=='navigation')diagnostic('backup','error');throw e;}finally{closeFirstDb1215();}
   }
   async function writeTicket(key,expected,ticket,current=()=>true){
     ticketKey(key);if(typeof expected!=='string'||!(ticket===''||validTicket(ticket)))throw error('format');
@@ -132,6 +154,7 @@
     diagnostic('connection',local?'saved':configured?'common':'empty');return local||configured;
   }
   async function saveConnection(value){
+    closeFirstDb1215();
     const url=normalise(value);if(!url)throw error('format');
     if(hasDb())await transaction(CONNECTION,(old,put)=>{put({v:1,url});return url;},()=>true);
     let copied=false;try{localStorage.setItem(URL_KEY,url);copied=localStorage.getItem(URL_KEY)===url;}catch(ignore){}

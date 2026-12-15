@@ -5,7 +5,7 @@
   'use strict';
   const APP='iec-board-badge', PROTOCOL=1;
   const URL_KEY='iec.board.pwa.gasUrl.v1';
-  const VERSION='2026.12.15-D23-R6';
+  const VERSION='2026.12.15-D23-R7';
   const ENTRY=new URL('./',window.location.href);
   // The update navigation is one-shot. Later reopens use the fast cached entry.
   const openedUrl=new URL(window.location.href);
