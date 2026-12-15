@@ -14,17 +14,96 @@
 <link rel="manifest" href="./manifest.webmanifest">
 <link rel="preconnect" href="https://script.google.com">
 <link rel="preconnect" href="https://script.googleusercontent.com" crossorigin>
+<script defer src="./config.js"></script>
+<script defer src="./entry-startup-d23-r6.js"></script>
 <style>
 #entryLoading90{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:12px;background:#eceff1;color:#30455b;font:16px system-ui,sans-serif;pointer-events:none;}
 #entryLoading90[hidden]{display:none!important;}#entryLoading90 strong{font-size:20px;}#entryLoading90 span{font-size:14px;color:#5a6b7d;}
 #entryLoading90 i{display:block;width:32px;height:32px;border:3px solid #d0dce5;border-top-color:#4c819f;border-radius:50%;animation:entryLoading90spin 1s linear infinite;}
 @keyframes entryLoading90spin{to{transform:rotate(360deg);}}@media(prefers-reduced-motion:reduce){#entryLoading90 i{animation:none;}}
 </style>
-<link rel="stylesheet" href="./styles.css">
-<script defer src="./config.js"></script>
-<script defer src="./entry-startup-d23-r4.js"></script>
+<style data-launch-layout>
+html[data-connecting] #entryLoading90[hidden]{display:flex!important}
+html[data-connecting] #entryBar{min-height:42px}
+html[data-connecting] #startGuide,html[data-connecting] #entryBar>*,
+html[data-connecting] #entryLoading90>:not(i){display:none!important}
+</style>
+<script data-early-open>
+(function(){
+ "use strict";
+ try{
+  const root=new URL("./",location.href);
+  if(top!==window||root.origin!=="https://yishiidenkikouji-alt.github.io"||root.pathname!=="/iec-board-icon/board-pwa/"||document.hidden||location.hash)return;
+  if(navigator.standalone!==true&&!(window.matchMedia?.("(display-mode: standalone)")?.matches&&/iPhone|iPad|iPod/i.test(navigator.userAgent||"")))return;
+  if(!("indexedDB" in window))return;
+  const DB="iec-entry-store-d3";
+  const error=code=>Object.assign(Error("端末の保存先を確認できません。"),{code});
+  function open(){return new Promise((resolve,reject)=>{
+    let ended=false,request;
+    const timer=setTimeout(()=>finish(error('timeout')),1800);
+    function finish(failure,db){if(ended){if(db)db.close();return;}ended=true;clearTimeout(timer);failure?reject(failure):resolve(db);}
+    try{
+      request=indexedDB.open(DB,1);
+      request.onupgradeneeded=()=>{if(!ended)request.result.createObjectStore('records');else request.transaction.abort();};
+      request.onsuccess=()=>{const db=request.result;db.onversionchange=()=>db.close();finish(null,db);};
+      request.onerror=()=>finish(error('storage'));
+      request.onblocked=()=>finish(error('blocked'));
+    }catch(e){finish(error('storage'));}
+  });}
+  // UI only. Even a blocked storage open or failed startup file must
+  // leave the settings / connection controls available.
+  const reveal=()=>document.documentElement.removeAttribute("data-connecting");
+  const failOpen=setTimeout(reveal,350);
+  addEventListener("iec-frame-mounted-1215",()=>{clearTimeout(failOpen);if(document.hidden)reveal();else requestAnimationFrame(reveal)},{once:true});
+  addEventListener("pagehide",reveal,{once:true});
+  document.documentElement.setAttribute("data-connecting","");
+  const db=open().then(handle=>{
+    const state={handle,closed:false};
+    handle.onversionchange=()=>{state.closed=true;handle.close()};
+    handle.onclose=()=>{state.closed=true};return state;
+  },failure=>({failure}));
+  let live=true;
+  function release(){if(!live)return;live=false;delete window.iecTakeOpen1215;db.then(x=>x.handle?.close());}
+  window.iecTakeOpen1215=()=>{if(!live)return null;live=false;delete window.iecTakeOpen1215;removeEventListener("pagehide",release);return db;};
+  addEventListener("pagehide",release,{once:true});
+  addEventListener("DOMContentLoaded",release,{once:true});
+ }catch(ignore){}
+})();
+</script>
+<style data-entry-layout>:root { color-scheme:light; font-family:system-ui,-apple-system,"Noto Sans JP",sans-serif; color:#263445; background:#eceff1; }
+* { box-sizing:border-box; }
+html,body { margin:0; width:100%; height:100%; }
+body { display:flex; flex-direction:column; height:100vh; height:100dvh; overflow:hidden; padding-top:env(safe-area-inset-top,0px); }
+[hidden] { display:none!important; }
+button,a,input { font:inherit; }
+button { min-height:42px; border:1px solid #b3c1d2; border-radius:8px; background:#fff; color:#263445; padding:8px 12px; cursor:pointer; touch-action:manipulation; }
+button:disabled { opacity:.6; cursor:not-allowed; }
+button:focus-visible,a:focus-visible,summary:focus-visible { outline:3px solid #eea523; outline-offset:2px; }
+a { color:#244d75; overflow-wrap:anywhere; }
+#entryBar { flex:0 0 auto; display:flex; align-items:center; justify-content:space-between; gap:8px; padding:3px max(8px,env(safe-area-inset-right)) 3px max(8px,env(safe-area-inset-left)); background:#2b2f33; color:white; }
+#countLabel { font-size:12px; min-width:0; line-height:1.35; }
+#settingsButton { font-size:12px; color:#fff; background:#344154; border-color:#627085; min-height:36px; padding:6px 10px; white-space:nowrap; }
+#boardArea { position:relative; flex:1 1 auto; min-height:0; overflow:hidden; }
+#boardFrame { width:100%; height:100%; border:0; display:block; background:#eceff1; }
+#startGuide { max-width:620px; height:100%; overflow:auto; margin:auto; padding:32px 20px; line-height:1.7; }
+h1 { font-size:24px; } h2 { font-size:20px; margin:0; }
+#sheetBackdrop { position:fixed; inset:0; z-index:1000; background:rgba(12,23,36,.58); display:flex; align-items:center; justify-content:center; padding:12px; padding-top:max(12px,env(safe-area-inset-top)); padding-bottom:max(12px,env(safe-area-inset-bottom)); }
+#settingsSheet { width:min(640px,100%); max-height:100%; overflow:auto; overscroll-behavior:contain; background:#fff; border-radius:14px; padding:0 18px 18px; box-shadow:0 12px 36px #0004; font-size:14px; line-height:1.6; }
+.sheet-heading { display:flex; align-items:center; justify-content:space-between; gap:12px; position:sticky; top:0; background:#fff; border-bottom:1px solid #d4dce5; padding:12px 0; z-index:2; }
+#closeSettings { font-size:24px; width:42px; padding:0; flex-shrink:0; }
+.buttons { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin:10px 0; }
+#permissionButton { background:#263e5a; color:white; border-color:#263e5a; }
+#actionStatus { white-space:pre-wrap; overflow-wrap:anywhere; }
+#diagnostics { display:grid; grid-template-columns:100px minmax(0,1fr); gap:6px 12px; padding:12px; background:#f1f5f8; border-radius:8px; }
+dt { color:#526277; } dd { margin:0; overflow-wrap:anywhere; }
+details { border-top:1px solid #d4dce5; padding:12px 0; } summary { cursor:pointer; font-weight:650; min-height:32px; }
+.small { font-size:12px; color:#576577; }
+input { width:100%; min-height:44px; padding:8px; margin:7px 0; border:1px solid #aab9c9; border-radius:6px; font-size:16px; }
+label { display:block; }
+@media(max-width:420px) { #settingsSheet { padding:0 12px 12px; } h2 { font-size:18px; } #diagnostics { grid-template-columns:88px minmax(0,1fr); } }
+</style>
 <script defer src="./push139.js"></script>
-<script defer src="./settings-menu.js"></script>
+
 </head>
 <body>
 <header id="entryBar">
@@ -41,27 +120,9 @@
     <p>iPhoneはSafariの共有メニューから「ホーム画面に追加」。AndroidはChromeでこのページを開き、メニューから「ホーム画面に追加」または「アプリをインストール」。追加したアイコンから開いてください。</p>
     <p class="small">従来のアイコンは、試験が済むまで残してください。</p>
   </div>
-  <iframe id="boardFrame" title="業務アプリ" referrerpolicy="no-referrer" allow="geolocation *; camera *; clipboard-write *" hidden></iframe>
+  <template id="iec-frame-slot"><iframe id="boardFrame" title="業務アプリ" referrerpolicy="no-referrer" allow="geolocation *; camera *; clipboard-write *" hidden></iframe></template>
 </main>
-<script>
-/* r90: visual loading state only. No identity, storage, URL or message changes. */
-(function(){
-  const frame=document.getElementById('boardFrame'),loading=document.getElementById('entryLoading90');let timeout=null,generation=0;
-  function show(force){
-    if(!force&&!frame.getAttribute('src'))return;
-    generation++;clearTimeout(timeout);loading.hidden=false;
-    // Never hide a login, error or registration screen behind the loading cover.
-    timeout=setTimeout(function(){loading.hidden=true;},10000);
-  }
-  window.addEventListener('iec-entry-navigationP082',function(e){if(e.detail&&e.detail.phase==='loading')show(true);else if(e.detail&&e.detail.phase==='ready'){clearTimeout(timeout);loading.hidden=true;}});
-  new MutationObserver(function(){show(false);}).observe(frame,{attributes:true,attributeFilter:['src']});
-  frame.addEventListener('load',function(){
-    if(!frame.getAttribute('src'))return;
-    const current=generation;requestAnimationFrame(function(){requestAnimationFrame(function(){if(current===generation){clearTimeout(timeout);loading.hidden=true;}});});
-  });
-  document.addEventListener('DOMContentLoaded',function(){if(!frame.getAttribute('src'))loading.hidden=true;});
-})();
-</script>
+
 <div id="sheetBackdrop" hidden>
   <section id="settingsSheet" role="dialog" aria-modal="true" aria-labelledby="sheetTitle" tabindex="-1">
     <header id="entrySettingsHeading" class="sheet-heading"><h2 id="sheetTitle">通知・ホーム画面バッジ</h2><button type="button" id="closeSettings" aria-label="設定を閉じる">×</button></header>

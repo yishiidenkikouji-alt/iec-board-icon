@@ -37,7 +37,10 @@
     }catch(e){finish(error('storage'));}
   });}
   async function transaction(key,work,current,mode='readwrite'){
-    const db=await open();
+    const started=key===CONNECTION&&mode==="readonly"&&typeof window.iecTakeOpen1215==="function"?window.iecTakeOpen1215():null;
+    const opened=started&&await started;
+    if(opened?.failure)throw opened.failure;
+    const db=opened&&!opened.closed?opened.handle:await open();
     try{return await new Promise((resolve,reject)=>{
       let tx,result,failure,ended=false;
       const timer=setTimeout(()=>abort(error('timeout')),2500);
@@ -144,7 +147,7 @@
 (function(){
   'use strict';
   const APP='iec-device-resume-v1', VERSION='2026.11.13-D15';
-  const ROOT=new URL('./',location.href), frame=document.getElementById('boardFrame');
+  const ROOT=new URL('./',location.href), frame=initialBoard1215();
   if(!frame||window.top!==window||location.origin!=='https://yishiidenkikouji-alt.github.io'||ROOT.pathname!=='/iec-board-icon/board-pwa/')return;
   const state={nonce:'',page:'',source:null,origin:'',key:'',lastSeq:0,generation:0};
   function diagnostic(code){try{if(window.IecConnectionDiagnosticsD1)window.IecConnectionDiagnosticsD1.session(code);}catch(ignore){}}

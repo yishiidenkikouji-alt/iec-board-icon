@@ -5,7 +5,7 @@
   'use strict';
   const APP='iec-board-badge', PROTOCOL=1;
   const URL_KEY='iec.board.pwa.gasUrl.v1';
-  const VERSION='2026.12.14-D23-R4';
+  const VERSION='2026.12.15-D23-R6';
   const ENTRY=new URL('./',window.location.href);
   // The update navigation is one-shot. Later reopens use the fast cached entry.
   const openedUrl=new URL(window.location.href);
@@ -16,7 +16,7 @@
   const NOTIFY_KEY='iec.board.pwa.notifications:'+ENTRY.pathname;
   const NOTIFY_TAG=APP+':'+ENTRY.pathname+':snapshot';
   const el=id=>document.getElementById(id);
-  const frame=el('boardFrame');
+  const frame=initialBoard1215();
   const state={
     gasUrl:'',source:null,origin:'',pageId:'',session:'',sequence:0,
     count:null,unread:null,actions:null,complete:false,updatedAt:0,status:'waiting',receivedAt:0,permissionBusy:false,badgeSyncStatus:'最新件数を待っています',
@@ -391,7 +391,7 @@
   function configureFrame(url){
     state.gasUrl=url;state.source=null;state.origin='';state.pageId='';state.session='';state.sequence=0;
     state.count=null;state.unread=null;state.actions=null;state.complete=false;state.status='waiting';state.updatedAt=0;state.receivedAt=0;state.loadStarted=Date.now();
-    frame.hidden=false;el('startGuide').hidden=true;frame.src=url;
+    frame.hidden=false;el('startGuide').hidden=true;frame.src=url;mountBoard1215();
     el('gasUrl').value=url;el('directLink').href=url;el('directLink').hidden=false;render();
     clearTimeout(closeReloadTimer);
     closeReloadTimer=setTimeout(()=>{
@@ -512,7 +512,7 @@
     if(generation!==connectionGenerationD3)return;
     launchTimingD4('connection-ready');
     if(url)configureFrame(url);
-    else {el('startStatus').textContent='接続先の /exec URLを「接続先設定」で登録してください。';render();}
+    else {mountBoard1215();el('startStatus').textContent='接続先の /exec URLを「接続先設定」で登録してください。';render();}
   }
   function startUpdateChecks(){
     if(entryUpdateChecksReady)return;
@@ -529,9 +529,3 @@
   void registerWorker();
   setInterval(checkForEntryUpdate,10*60*1000);
 })();
-
-
-
-
-
-
