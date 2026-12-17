@@ -1,6 +1,6 @@
 /* Offline cache is limited to these public shell files. Never cache GAS, data,
  * identities, tokens, URLs saved by the user, or responses from other origins.
- * Notification state keeps counts only. Authorized preview text is transient.
+ * Notification state includes one short-lived opaque receipt. Authorized preview text is transient.
  */
 'use strict';
 const ROOT=new URL('./',self.location.href);
@@ -70,7 +70,7 @@ self.addEventListener('notificationclick',event=>{
 
 
 
-/* Encrypted Web Push delivery. Store only a random channel and aggregate counts,
+/* Encrypted Web Push delivery. Store a random channel, counts and a short-lived opaque receipt,
  * separately from the public shell cache. Always show a visible notification. */
 function pushDb139_(){return new Promise((resolve,reject)=>{const request=indexedDB.open('iec-push139',1);request.onupgradeneeded=()=>request.result.createObjectStore('state');request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
 async function pushState139_(next){
@@ -171,9 +171,26 @@ async function resolvePreview54_(data,duplicate,older){
   return {reason:result&&PREVIEW_REASONS54.includes(result.reason)?result.reason:'UNAVAILABLE'};
  }catch(e){return {reason:'UNAVAILABLE'};}
 }
-async function previewReport54_(reason){
+// Only the last successfully displayed, fresh, single-talk preview.
+// Never persist names, preview text, room, event number or extra channel data.
+const RECEIPT_TTL26=15*60000;
+async function talkReceipt26_(data){
+ try{
+  const p=data.preview54,route=noticeRouteP015_(data.routeP015);
+  if(data.test||route.view!=='talk'||!validPreview54_(p,route.room)||
+     !/^[a-f0-9]{32}$/.test(data.channel)||!Number.isFinite(data.at)||
+     data.at>Date.now()+60000||data.at<Date.now()-300000)return '';
+  const bytes=new TextEncoder().encode(JSON.stringify(['single-talk-26',data.channel,route.room,p.seq]));
+  const digest=await self.crypto.subtle.digest('SHA-256',bytes);
+  return Array.from(new Uint8Array(digest),b=>b.toString(16).padStart(2,'0')).join('');
+ }catch(ignore){return '';}
+}
+async function previewReport54_(reason,receipt26){
  const row={version:54,reason:PREVIEW_REASONS54.includes(reason)?reason:'UNAVAILABLE',at:Date.now()};
- try{const state=await pushState139_();if(state){state.previewLog54=(Array.isArray(state.previewLog54)?state.previewLog54:[]).slice(-7).concat(row);await pushState139_(state);}}catch(e){}
+ try{const state=await pushState139_();if(state){
+   if(receipt26&&state.channel===receipt26.channel)state.receipt26={digest:receipt26.digest,at:row.at};
+   else if(state.receipt26&&!(row.at>=state.receipt26.at&&row.at-state.receipt26.at<RECEIPT_TTL26))delete state.receipt26;
+   state.previewLog54=(Array.isArray(state.previewLog54)?state.previewLog54:[]).slice(-7).concat(row);await pushState139_(state);}}catch(e){}
  try{const windows=await self.clients.matchAll({type:'window',includeUncontrolled:false});windows.forEach(c=>{const u=new URL(c.url);if(u.origin===ROOT.origin&&[ROOT.pathname,ROOT.pathname+'index.html'].includes(u.pathname))c.postMessage({type:'push-preview-report54',rows:[row]});});}catch(e){}
 }
 
@@ -186,13 +203,21 @@ self.addEventListener('push',event=>{
   const older=!data.test&&stored.totals&&Number.isFinite(data.at)&&data.at<=(stored.totalsAt||0);
   if(!duplicate){stored.sequence=data.sequence;if(!data.test&&!older){stored.totals={unread:data.unread,actions:data.actions,total:data.total,routeP015:noticeRouteP015_(data.routeP015)};stored.totalsAt=Number.isFinite(data.at)&&data.at<=Date.now()+60000?data.at:0;}try{await pushState139_(stored);}catch(e){}}
   const totals=(duplicate||older)&&stored.totals?stored.totals:data;
-  const preview54=await resolvePreview54_(data,duplicate,older);
+  const revision26=pushContextRevision54;
+  const digest26=duplicate?'':await talkReceipt26_(data),last26=stored.receipt26;
+  const repeat26=!!(digest26&&last26&&last26.digest===digest26&&Number.isFinite(last26.at)&&
+    Date.now()>=last26.at&&Date.now()-last26.at<RECEIPT_TTL26);
+  // Update counts as usual. A retry carries a new encryption sequence,
+  // but must not replay text or sound after a successful display.
+  const quiet26=repeat26||revision26!==pushContextRevision54;
+  const preview54=await resolvePreview54_(data,duplicate||quiet26,older);
   try{await self.registration.showNotification(data.test?'業務アプリ：通知テスト':'業務アプリ',{
    body:data.test?'通知テストです。音はiPhoneの消音・集中モード・通知設定に従います。':(preview54.body||'未読'+totals.unread+'件・要確認'+totals.actions+'件'),
    tag:data.test?'iec-push139-test':'iec-push139-update',lang:'ja',icon:new URL('../business-app-icon.png',ROOT).href,
-   silent:!!duplicate||!!older||(data.sound218?!soundAllowed218_(data.sound218):data.silent218===true),renotify:!duplicate&&!older,data:{push139:true,routeP015:preview54.body?preview54.route:noticeRouteP015_(totals.routeP015)}
+   silent:quiet26||!!duplicate||!!older||(data.sound218?!soundAllowed218_(data.sound218):data.silent218===true),renotify:!quiet26&&!duplicate&&!older,data:{push139:true,routeP015:quiet26?{view:'inbox'}:preview54.body?preview54.route:noticeRouteP015_(totals.routeP015)}
   });}catch(error){await previewReport54_('DISPLAY_FAILED');throw error;}
-  await previewReport54_(preview54.reason);
+  await previewReport54_(preview54.reason,digest26&&preview54.body&&!quiet26&&revision26===pushContextRevision54?
+    {digest:digest26,channel:data.channel}:null);
   if(!data.test){try{await applyBadgeB1_(totals.total);}catch(e){}}
   // A delayed push still has to display a notification. If the app is open,
   // let its verified zero reconcile it; guard against a newer intervening push.
